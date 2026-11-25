@@ -14,7 +14,7 @@
 - 推論: 最終ONNX、決定的推論、1環境 x 16Agent、固定シミュレーション時間300秒 x 各5試行、
   両モデルともtrial seed 1～5。`test_experiment.json` は両runでConfigとEnvironment Presetの
   ハッシュ一致を記録し、5試行すべて `simulation_duration_target` で終了した。
-- 元データ: `results/wh_middle2Gate_ST_16_v1_{01,02}/` 内の `configuration.yaml`、
+- 元データ: `results/STseparated_v2/wh_middle2Gate_ST_16_v1_{01,02}/` 内の `configuration.yaml`、
   `unity_experiment.json`、`test_experiment.json`、`logTest.csv`、`logTest_summary.csv`、
   `pheromone_trials/`。`results/` はGit管理外。
 

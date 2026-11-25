@@ -1,0 +1,19 @@
+# Small_2Gate_12Shelves, 16 agents. Train both conditions with the same PPO settings.
+# Checkpoint ONNX/PT files are kept every 1,000,000 trainer steps for later validation.
+experiment_ids=None_v4,STseparated_successRoute_v3
+runs=3
+trainer_seeds=1,2,3
+prefix=wh_small2Gate_curve_
+digits=2
+number_separator=_
+
+config=warehouse_training_learning_curve.yaml
+env=App/learning_curve/ML-warehouse.exe
+results=results
+models=Assets/Models
+behavior=WarehouseRobot
+
+no_graphics=true
+force=false
+mlagents=mlagents-learn
+extra_args=--num-envs=2 --base-port=5105

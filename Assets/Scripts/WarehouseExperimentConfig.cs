@@ -734,7 +734,9 @@ public static class WarehouseExperimentRuntime
         }
         string runId = GetRunId(g);
         string scene = SceneManager.GetActiveScene().name;
-        string dir = GetRecordDirectory(runId);
+        string dir = runner != null && runner.isTestMode
+            ? runner.GetTestBatchRecordDirectory(runId)
+            : GetRecordDirectory(runId, c != null && preset ? c.configId : null);
         Directory.CreateDirectory(dir);
 
         string json = BuildJson(runId, c, preset, scene);
@@ -758,7 +760,7 @@ public static class WarehouseExperimentRuntime
         Debug.Log($"[ExperimentConfig] provenance saved: {path}");
     }
 
-    static string GetRecordDirectory(string runId)
+    static string GetRecordDirectory(string runId, string configId)
     {
         string configuredResults = Environment.GetEnvironmentVariable("WAREHOUSE_RESULTS_DIR");
         if (!string.IsNullOrWhiteSpace(configuredResults))
@@ -777,11 +779,23 @@ public static class WarehouseExperimentRuntime
         string projectRoot = Path.GetFullPath(Path.Combine(Application.dataPath, ".."));
         return string.IsNullOrEmpty(runId)
             ? Path.Combine(projectRoot, "Logs")
-            : Path.Combine(projectRoot, "results", runId);
+            : IsSafeResultsGroup(configId)
+                ? Path.Combine(projectRoot, "results", configId, runId)
+                : Path.Combine(projectRoot, "results", runId);
 #else
         throw new InvalidOperationException(
             "WAREHOUSE_RESULTS_DIR is required for a player build. Launch the build through tr.py so Unity and ML-Agents use the same absolute results directory.");
 #endif
+    }
+
+    public static bool IsSafeResultsGroup(string configId)
+    {
+        if (string.IsNullOrEmpty(configId)) return false;
+        foreach (char c in configId)
+            if (!((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') ||
+                  (c >= '0' && c <= '9') || c == '_' || c == '-'))
+                return false;
+        return true;
     }
 
     static string GetRunId(WarehouseGenerator g)

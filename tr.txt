@@ -2,7 +2,8 @@
 #   python tr.py
 
 runs=3
-prefix=wh_small2Gate_STseparated_successRoute_v3_
+experiment_id=None_v4
+prefix=wh_small2Gate_none_v1_
 digits=2
 start=auto
 

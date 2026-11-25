@@ -15,7 +15,7 @@
 - 推論は各runの最終ONNXを使用。1環境 x 16Agent、決定的推論、固定シミュレーション時間300秒、
   trial seed 1～5の各5試行。全15試行が `simulation_duration_target` で終了。
   3件の `test_experiment.json` はいずれも学習時Config・環境Presetとのハッシュ一致を記録する。
-- 元データは各 `results/wh_middle2Gate_ST_16_v3_{01,02,03}/` の `configuration.yaml`、
+- 元データは各 `results/STseparated_v3/wh_middle2Gate_ST_16_v3_{01,02,03}/` の `configuration.yaml`、
   `unity_experiment.json`、`test_experiment.json`、`logTest.csv`、`logTest_summary.csv`、
   `WarehouseRobot/events.out.tfevents*`、`pheromone_trials/`。`results/` はGit管理外。
 

@@ -11,7 +11,7 @@
   Environment Presetは `Middle_2Gate_v1`。フェロモンは `SubtaskSeparated`、`Scalar`、`LegacyScalar9`。
 - Configアセットの `agentCount`、各runの `unity_experiment.json`、テスト時の
   `test_experiment.json` の実効Agent数がいずれも16で一致した。
-- 元データは `results/wh_middle2Gate_ST_six_v1_{01,02,03}/`。`results/` はGit管理外のため、
+- 元データは `results/STseparated_v1/wh_middle2Gate_ST_six_v1_{01,02,03}/`。`results/` はGit管理外のため、
   主要数値を以下にも記録する。
 
 ## 推論結果

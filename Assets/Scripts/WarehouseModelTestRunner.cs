@@ -57,11 +57,11 @@ public class WarehouseModelTestRunner : MonoBehaviour
 
     public int baseTrialSeed = 1;
 
-    [Tooltip("Relative to the project folder. Each model gets a subfolder named after the ONNX asset.")]
+    [Tooltip("Relative to the project folder. New runs use <Config ID>/<model name>; older flat folders remain readable.")]
     public string resultsFolder = "results";
 
     [Header("Experiment config selection")]
-    [Tooltip("Auto uses results/<model-name>/unity_experiment.json. Manual Override uses the config below instead.")]
+    [Tooltip("Auto finds unity_experiment.json in a config group or an older flat model folder. Manual Override uses the config below instead.")]
     public WarehouseTestConfigSource configSource = WarehouseTestConfigSource.AutoFromTrainingRecord;
 
     [Tooltip("Used only when Config Source is Manual Override.")]
@@ -70,7 +70,7 @@ public class WarehouseModelTestRunner : MonoBehaviour
     [Tooltip("Optional fallback for player builds, where project assets cannot be searched with AssetDatabase. Normal Editor tests resolve the config automatically by GUID, ID, name, and content hash.")]
     public WarehouseExperimentConfig[] configFallbacks;
 
-    [Tooltip("Optional ID for this whole test batch. It writes unity_experiment.json to results/<testBatchId>/.")]
+    [Tooltip("Optional ID for this whole test batch. It writes unity_experiment.json under the selected config group.")]
     public string testBatchId = "";
 
     [Tooltip("In Auto mode, stop if the current preset contents differ from the hash recorded during training.")]
@@ -157,13 +157,24 @@ public class WarehouseModelTestRunner : MonoBehaviour
         public string savedAt;
     }
 
-    void Awake()
+    protected virtual void Awake()
     {
         if (isTestMode)
-            configPrepared = PrepareConfigForTest();
+        {
+            if (!PrepareModelsForTest(out string reason))
+                WarehouseExperimentRuntime.Fail($"Test model selection failed: {reason}");
+            else
+                configPrepared = PrepareConfigForTest();
+        }
     }
 
-    void Start()
+    protected virtual bool PrepareModelsForTest(out string reason)
+    {
+        reason = string.Empty;
+        return true;
+    }
+
+    protected virtual void Start()
     {
         if (!isTestMode || !runOnPlay)
             return;
@@ -298,13 +309,27 @@ public class WarehouseModelTestRunner : MonoBehaviour
                 yield break;
             }
 
+            if (!TrySkipCompletedModel(model, provenancePath, out bool skip, out reason))
+            {
+                running = false;
+                WarehouseExperimentRuntime.Fail($"Test batch stopped before {model.name}: {reason}");
+                yield break;
+            }
+            if (skip) continue;
+
             yield return RunModelTrials(model, provenance, provenancePath);
+            if (!TryRecordCompletedModel(model, provenancePath, out reason))
+            {
+                running = false;
+                WarehouseExperimentRuntime.Fail($"Test batch stopped after {model.name}: {reason}");
+                yield break;
+            }
         }
 
         running = false;
         Debug.Log(skipResultLogging
             ? "[ModelTestRunner] All eligible model tests finished. Result logging was skipped."
-            : "[ModelTestRunner] All eligible model tests finished. CSV and pheromone reports have been saved.");
+            : "[ModelTestRunner] All eligible model tests finished. CSV and enabled reports have been saved.");
 
         if (stopPlayModeWhenFinished)
         {
@@ -312,6 +337,25 @@ public class WarehouseModelTestRunner : MonoBehaviour
             yield return null;
             StopPlayMode();
         }
+    }
+
+    protected virtual bool TrySkipCompletedModel(NNModel model, string provenancePath,
+                                                 out bool skip, out string reason)
+    {
+        skip = false;
+        reason = string.Empty;
+        return true;
+    }
+
+    protected virtual bool TryRecordCompletedModel(NNModel model, string provenancePath, out string reason)
+    {
+        reason = string.Empty;
+        return true;
+    }
+
+    protected virtual bool ShouldWritePheromoneReports()
+    {
+        return true;
     }
 
     bool TryValidateModelConfig(NNModel model, out WarehouseExperimentProvenance provenance,
@@ -324,6 +368,12 @@ public class WarehouseModelTestRunner : MonoBehaviour
         bool found = TryReadTrainingProvenance(model, out provenance, out provenancePath, out string readReason);
         if (configSource == WarehouseTestConfigSource.ManualOverride)
         {
+            if (!found && (readReason.StartsWith("Multiple training records", StringComparison.Ordinal) ||
+                           readReason.StartsWith("Training results group does not match", StringComparison.Ordinal)))
+            {
+                reason = readReason;
+                return false;
+            }
             if (!found)
                 Debug.LogWarning($"[ModelTestRunner] Manual Override: training provenance for {model.name} was not found ({readReason}).");
             return true;
@@ -367,8 +417,9 @@ public class WarehouseModelTestRunner : MonoBehaviour
         ApplyModel(model);
         WarehousePheromone phero = GetComponentInChildren<WarehousePheromone>(true);
         bool writeResults = !skipResultLogging;
-        string resultDir = writeResults ? GetResultDirectory(model.name) : null;
+        string resultDir = writeResults ? GetResultDirectory(model.name, trainingProvenancePath) : null;
         var trialResults = new List<TrialResult>();
+        bool writePheromoneReports = writeResults && ShouldWritePheromoneReports();
         string pheromoneTrialsDirectory = null;
         if (writeResults)
         {
@@ -377,9 +428,12 @@ public class WarehouseModelTestRunner : MonoBehaviour
             File.WriteAllText(Path.Combine(resultDir, "logTest.csv"), BuildTrialCsv(trialResults), Encoding.UTF8);
             File.WriteAllText(Path.Combine(resultDir, "logTest_summary.csv"), BuildSummaryCsv(trialResults), Encoding.UTF8);
 
-            pheromoneTrialsDirectory = Path.Combine(resultDir, "pheromone_trials");
-            if (Directory.Exists(pheromoneTrialsDirectory))
-                Directory.Delete(pheromoneTrialsDirectory, true);
+            if (writePheromoneReports)
+            {
+                pheromoneTrialsDirectory = Path.Combine(resultDir, "pheromone_trials");
+                if (Directory.Exists(pheromoneTrialsDirectory))
+                    Directory.Delete(pheromoneTrialsDirectory, true);
+            }
         }
 
         Debug.Log($"[ModelTestRunner] Starting {model.name}: trials={trialsPerModel}, " +
@@ -464,7 +518,7 @@ public class WarehouseModelTestRunner : MonoBehaviour
                 File.WriteAllText(Path.Combine(resultDir, "logTest.csv"), BuildTrialCsv(trialResults), Encoding.UTF8);
                 File.WriteAllText(Path.Combine(resultDir, "logTest_summary.csv"), BuildSummaryCsv(trialResults), Encoding.UTF8);
 
-                if (phero != null)
+                if (phero != null && writePheromoneReports)
                 {
                     string trialDirectory = Path.Combine(pheromoneTrialsDirectory, $"trial_{trialNumber:D2}");
                     WarehousePheromoneFinalReport.EmitToDirectory(phero, trialDirectory);
@@ -518,9 +572,58 @@ public class WarehouseModelTestRunner : MonoBehaviour
         return null;
     }
 
-    string GetResultDirectory(string modelName)
+    string GetResultsRoot()
     {
-        return Path.GetFullPath(Path.Combine(Application.dataPath, "..", resultsFolder, modelName));
+        return Path.GetFullPath(Path.Combine(Application.dataPath, "..", resultsFolder));
+    }
+
+    public string GetTestBatchRecordDirectory(string runId)
+    {
+        string root = GetResultsRoot();
+        return selectedConfig != null && WarehouseExperimentRuntime.IsSafeResultsGroup(selectedConfig.configId)
+            ? Path.Combine(root, selectedConfig.configId, runId)
+            : Path.Combine(root, runId);
+    }
+
+    protected virtual string GetResultDirectory(string modelName, string trainingProvenancePath)
+    {
+        if (!string.IsNullOrEmpty(trainingProvenancePath))
+            return Path.GetDirectoryName(trainingProvenancePath);
+
+        string root = GetResultsRoot();
+        string legacy = Path.Combine(root, modelName);
+        if (Directory.Exists(legacy)) return legacy;
+        return selectedConfig != null && WarehouseExperimentRuntime.IsSafeResultsGroup(selectedConfig.configId)
+            ? Path.Combine(root, selectedConfig.configId, modelName)
+            : legacy;
+    }
+
+    protected virtual bool TryFindTrainingProvenancePath(string modelName, out string path, out string reason)
+    {
+        path = string.Empty;
+        reason = string.Empty;
+        string root = GetResultsRoot();
+        var matches = new List<string>();
+        string legacy = Path.Combine(root, modelName, "unity_experiment.json");
+        if (File.Exists(legacy)) matches.Add(legacy);
+        if (Directory.Exists(root))
+            foreach (string group in Directory.GetDirectories(root))
+            {
+                string candidate = Path.Combine(group, modelName, "unity_experiment.json");
+                if (File.Exists(candidate)) matches.Add(candidate);
+            }
+        if (matches.Count == 0)
+        {
+            reason = $"Training provenance was not found for {modelName} under {root}.";
+            return false;
+        }
+        if (matches.Count > 1)
+        {
+            reason = $"Multiple training records found for {modelName}: {string.Join(", ", matches)}";
+            return false;
+        }
+        path = matches[0];
+        return true;
     }
 
     bool TryReadTrainingProvenance(NNModel model, out WarehouseExperimentProvenance provenance,
@@ -536,12 +639,8 @@ public class WarehouseModelTestRunner : MonoBehaviour
             return false;
         }
 
-        path = Path.Combine(GetResultDirectory(model.name), "unity_experiment.json");
-        if (!File.Exists(path))
-        {
-            reason = $"Training provenance was not found: {path}";
+        if (!TryFindTrainingProvenancePath(model.name, out path, out reason))
             return false;
-        }
 
         try
         {
@@ -556,6 +655,14 @@ public class WarehouseModelTestRunner : MonoBehaviour
         if (provenance == null)
         {
             reason = $"Training provenance is empty or invalid: {path}";
+            return false;
+        }
+
+        string parent = Path.GetDirectoryName(Path.GetDirectoryName(path));
+        if (!string.Equals(parent, GetResultsRoot(), StringComparison.OrdinalIgnoreCase) &&
+            !string.Equals(Path.GetFileName(parent), provenance.presetId, StringComparison.Ordinal))
+        {
+            reason = $"Training results group does not match the recorded Config ID {provenance.presetId}: {path}";
             return false;
         }
 

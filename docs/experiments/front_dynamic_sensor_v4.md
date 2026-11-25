@@ -19,7 +19,8 @@
   trial seed 1～5。計30試行。全試行が `simulation_duration_target` で終了した。
   v4の `test_experiment.json` は3件とも `AutoFromTrainingRecord` で、学習時のConfig・
   環境Presetの内容ハッシュと一致。v3も同様に一致する。
-- 元データは `results/wh_middle2Gate_ST_16_v{3,4}_{01,02,03}/` の
+- 元データは `results/STseparated_v3/wh_middle2Gate_ST_16_v3_{01,02,03}/` と
+  `results/STseparated_v4/wh_middle2Gate_ST_16_v4_{01,02,03}/` の
   `configuration.yaml`、`unity_experiment.json`、`test_experiment.json`、
   `logTest.csv`、`logTest_summary.csv`。`results/` はGit管理外。
 

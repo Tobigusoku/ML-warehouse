@@ -1,0 +1,19 @@
+# Follow-up to tr_learning_curve.txt: add two independent training seeds per Config.
+# Keep the same run prefix, PPO file, Player, and environment so results can be pooled.
+experiment_ids=None_v4,STseparated_successRoute_v3
+runs=2
+trainer_seeds=4,5
+prefix=wh_small2Gate_curve_
+digits=2
+number_separator=_
+
+config=warehouse_training_learning_curve.yaml
+env=App/learning_curve/ML-warehouse.exe
+results=results
+models=Assets/Models
+behavior=WarehouseRobot
+
+no_graphics=true
+force=false
+mlagents=mlagents-learn
+extra_args=--num-envs=2 --base-port=5105

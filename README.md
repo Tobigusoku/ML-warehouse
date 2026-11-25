@@ -34,4 +34,4 @@
 - [フェロモン3方式の比較](docs/experiments/pheromone_mode_front_dynamic_v1.md): 比較条件とseed別の値。
 - [学習・推論テスト手順](EXPERIMENT_WORKFLOW.md): Unity Editorでの設定、学習、ONNX評価。
 
-実験の生ログと評価CSVはGit管理外の `results/` に保存します。主要な数値とrun IDは各実験記録に残しています。
+実験の生ログと評価CSVはGit管理外の `results/<Config ID>/<run ID>/` に保存します。主要な数値とrun IDは各実験記録に残しています。

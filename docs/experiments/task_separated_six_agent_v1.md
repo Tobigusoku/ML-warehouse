@@ -13,7 +13,7 @@
 - 学習run: `wh_middle2Gate_six_v1_01`、`_02`、`_03`。PPOで各5,000万ステップ。
 - 学習記録では3runとも同じExperiment Config (`taskSaparated_v2`)、Environment Preset (`Middle_2Gate_v1`)、各環境6Agent。trainer seedは順に1、2、3。
 - 推論は各モデル1試行、1環境6Agent、trial seed 1、決定的推論、シミュレーション300秒。`_03` は初回中断後、2026-10-12に再実行した結果を使用。
-- 元データ: `results/wh_middle2Gate_six_v1_{01,02,03}/` 内の `unity_experiment.json`、`test_experiment.json`、`logTest.csv`、`pheromone_trials/trial_01/pheromone_final.txt`、TensorBoardイベント。`results/` はGit管理外なので、主要数値を以下にも残す。
+- 元データ: `results/taskSaparated_v2/wh_middle2Gate_six_v1_{01,02,03}/` 内の `unity_experiment.json`、`test_experiment.json`、`logTest.csv`、`pheromone_trials/trial_01/pheromone_final.txt`、TensorBoardイベント。`results/` はGit管理外なので、主要数値を以下にも残す。
 
 ### 観察された事実
 

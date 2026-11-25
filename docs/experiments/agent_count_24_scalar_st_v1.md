@@ -16,7 +16,7 @@
 - 各最終ONNXを1環境 x 24Agent、決定的推論、固定シミュレーション300秒 x
   trial seed 1～5で評価。3件の `test_experiment.json` は学習Config・環境Presetの
   内容ハッシュ一致、実効24Agent、`AutoFromTrainingRecord` を記録する。
-- 元データ: `results/wh_middle2Gate_ST_24_v1_01`～`03` の
+- 元データ: `results/STseparated_v5/wh_middle2Gate_ST_24_v1_01`～`03` の
   `unity_experiment.json`、`test_experiment.json`、`logTest.csv`、
   `logTest_summary.csv`。16体の参照結果は
   [3方式比較](pheromone_mode_front_dynamic_v1.md) と対応runのCSV。

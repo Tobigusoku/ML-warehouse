@@ -44,6 +44,31 @@ def rel_path(value: str) -> Path:
     return p if p.is_absolute() else ROOT / p
 
 
+def validate_config_id(config_id: str) -> str:
+    if not re.fullmatch(r"[A-Za-z0-9_-]+", config_id):
+        raise ValueError(f"invalid experiment config ID for results folder: {config_id!r}")
+    return config_id
+
+
+def results_directory(results_root: Path, config_id: str | None) -> Path:
+    return results_root / validate_config_id(config_id) if config_id else results_root
+
+
+def find_existing_run_directory(results_root: Path, run_id: str) -> Path | None:
+    """Find either the old flat folder or a grouped folder without guessing from the run ID."""
+    matches = []
+    flat = results_root / run_id
+    if flat.is_dir():
+        matches.append(flat)
+    if results_root.is_dir():
+        for group in results_root.iterdir():
+            if group.is_dir() and (group / run_id).is_dir():
+                matches.append(group / run_id)
+    if len(matches) > 1:
+        raise ValueError(f"run ID has multiple results folders: {run_id}: {matches}")
+    return matches[0] if matches else None
+
+
 def next_index(models_dir: Path, results_dir: Path, prefix: str, digits: int) -> int:
     pattern = re.compile(rf"^{re.escape(prefix)}(\d+)\.(onnx|nn)$", re.IGNORECASE)
     run_pattern = re.compile(rf"^{re.escape(prefix)}(\d+)$", re.IGNORECASE)
@@ -58,6 +83,11 @@ def next_index(models_dir: Path, results_dir: Path, prefix: str, digits: int) ->
             m = run_pattern.match(p.name)
             if m:
                 highest = max(highest, int(m.group(1)))
+            if p.is_dir():
+                for run_dir in p.iterdir():
+                    m = run_pattern.match(run_dir.name)
+                    if m and run_dir.is_dir():
+                        highest = max(highest, int(m.group(1)))
     return highest + 1
 
 
@@ -78,7 +108,7 @@ def find_model(run_dir: Path, behavior: str, run_id: str | None = None) -> Path:
 
 
 def rename_model_to_run_id(model: Path, run_dir: Path, run_id: str) -> Path:
-    """Make the selected final model inside results/<run-id> use the run-id name."""
+    """Make the selected final model inside its run directory use the run-id name."""
     target = run_dir / f"{run_id}{model.suffix.lower()}"
     if model.resolve() == target.resolve():
         return target
@@ -178,9 +208,8 @@ def verify_provenance(path: Path, run_tag: str, trainer_seed: int, config_id: st
 
 
 def recover_finished_run(settings: dict[str, str], run_tag: str, trainer_seed: int,
-                         config_id: str, *, dry_run: bool = False) -> Path:
+                         config_id: str, run_dir: Path, *, dry_run: bool = False) -> Path:
     """Use a completed trainer output without starting another training process."""
-    run_dir = rel_path(settings.get("results", "results")) / run_tag
     provenance = run_dir / "unity_experiment.json"
     if not verify_provenance(provenance, run_tag, trainer_seed, config_id):
         raise FileNotFoundError(f"existing run has no readable Unity provenance: {provenance}")
@@ -224,7 +253,8 @@ def run_one(
 
     config = rel_path(settings.get("config", "warehouse_training.yaml"))
     env = rel_path(settings.get("env", "App/ML-warehouse.exe"))
-    results_dir = rel_path(settings.get("results", "results")).resolve()
+    results_root = rel_path(settings.get("results", "results")).resolve()
+    results_dir = results_directory(results_root, config_id)
     models_dir = rel_path(settings.get("models", "Assets/Models"))
     behavior = settings.get("behavior", "WarehouseRobot")
 
@@ -314,12 +344,15 @@ def main() -> int:
     runs = int(settings.get("runs", "1"))
     trainer_seeds = read_trainer_seeds(settings, runs)
     raw_ids = settings.get("experiment_ids", "").strip()
+    single_id = settings.get("experiment_id", "").strip()
+    if raw_ids and single_id:
+        raise ValueError("use either experiment_id or experiment_ids, not both")
     if raw_ids:
         ids = [part for part in re.split(r"[,\s]+", raw_ids) if part]
         if len(set(ids)) != len(ids):
             raise ValueError("experiment_ids must not contain duplicates")
-        if any(not re.fullmatch(r"[A-Za-z0-9_-]+", item) for item in ids):
-            raise ValueError("experiment_ids must contain only letters, digits, _ and -")
+        for item in ids:
+            validate_config_id(item)
         check_catalog_ids(ids)
         if as_bool(settings.get("force", "false")):
             raise ValueError("force=true is not allowed for experiment_ids batches")
@@ -336,21 +369,23 @@ def main() -> int:
                  for config_id in ids for seed in trainer_seeds]
         if len({run_id for run_id, _, _ in plans}) != len(plans):
             raise ValueError("batch generates duplicate run IDs")
-        results_dir = rel_path(settings.get("results", "results"))
+        results_root = rel_path(settings.get("results", "results"))
         completed: dict[str, Path] = {}
         for run_id, config_id, seed in plans:
-            if (results_dir / run_id).exists():
+            existing = find_existing_run_directory(results_root, run_id)
+            if existing is not None:
                 if not args.resume_batch:
-                    raise FileExistsError(f"run ID already exists: {run_id}; use --resume-batch to reuse it")
-                completed[run_id] = recover_finished_run(settings, run_id, seed, config_id, dry_run=True)
+                    raise FileExistsError(f"run ID already exists: {existing}; use --resume-batch to reuse it")
+                recover_finished_run(settings, run_id, seed, config_id, existing, dry_run=True)
+                completed[run_id] = existing
             elif any((models_dir / f"{run_id}{ext}").exists() for ext in (".onnx", ".nn")):
                 raise FileExistsError(f"model exists without its results folder: {run_id}")
         copied = []
         for run_id, config_id, seed in plans:
             if run_id in completed:
                 print(f"\n=== completed {run_id}: reuse verified model ===", flush=True)
-                copied.append(completed[run_id] if args.dry_run else
-                              recover_finished_run(settings, run_id, seed, config_id))
+                copied.append(recover_finished_run(settings, run_id, seed, config_id,
+                                                   completed[run_id], dry_run=args.dry_run))
             else:
                 copied.append(run_one(settings, 0, seed, run_id=run_id, config_id=config_id,
                                       dry_run=args.dry_run))
@@ -360,20 +395,38 @@ def main() -> int:
         return 0
     if args.resume_batch:
         raise ValueError("--resume-batch requires experiment_ids")
+    if single_id:
+        validate_config_id(single_id)
+        check_catalog_ids([single_id])
+        reserved = {"--force", "--run-id", "--env", "--results-dir"}
+        if any(arg.split("=", 1)[0] in reserved for arg in split_args(settings.get("extra_args", ""))):
+            raise ValueError("extra_args must not override force, run ID, Player, or results directory")
     start = settings.get("start", "auto").lower()
     results_dir = rel_path(settings.get("results", "results"))
 
     index = next_index(models_dir, results_dir, prefix, digits) if start == "auto" else int(start)
+    if single_id:
+        expected_root = results_directory(results_dir, single_id).resolve()
+        force = as_bool(settings.get("force", "false"))
+        for i in range(index, index + runs):
+            run_id = f"{prefix}{i:0{digits}d}"
+            existing = find_existing_run_directory(results_dir, run_id)
+            if existing is not None and (not force or existing.parent.resolve() != expected_root):
+                raise FileExistsError(f"run ID already exists: {existing}")
+            if existing is None and any((models_dir / f"{run_id}{ext}").exists()
+                                        for ext in (".onnx", ".nn")):
+                raise FileExistsError(f"model exists without its results folder: {run_id}")
 
     if args.dry_run:
         for offset, i in enumerate(range(index, index + runs)):
-            run_one(settings, i, trainer_seeds[offset], dry_run=True)
+            run_one(settings, i, trainer_seeds[offset], config_id=single_id or None,
+                    dry_run=True)
         print("\nDry run complete.")
         return 0
 
     copied: list[Path] = []
     for offset, i in enumerate(range(index, index + runs)):
-        copied.append(run_one(settings, i, trainer_seeds[offset]))
+        copied.append(run_one(settings, i, trainer_seeds[offset], config_id=single_id or None))
 
     print("\nDone.")
     for p in copied:

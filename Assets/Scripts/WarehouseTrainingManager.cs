@@ -834,6 +834,20 @@ public class WarehouseTrainingManager : MonoBehaviour
         return entrances.Count;
     }
 
+    /// <summary>タスクの入口・出口indexに対応するゲート中心を返す。</summary>
+    public bool TryGetGateCenter(int gateIndex, out Vector3 center)
+    {
+        EnsureInitialized();
+        if (gateIndex < 0 || gateIndex >= entrances.Count)
+        {
+            center = Vector3.zero;
+            return false;
+        }
+
+        center = entrances[gateIndex].center;
+        return true;
+    }
+
     // ==========================================
     //  棚マーカー位置
     // ==========================================

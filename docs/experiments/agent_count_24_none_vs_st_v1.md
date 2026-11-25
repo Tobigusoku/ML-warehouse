@@ -17,8 +17,8 @@
   trial seed 1～5で評価。6件の `test_experiment.json` は
   `AutoFromTrainingRecord`、実効24Agent、学習Config・環境Presetの内容ハッシュ一致を記録。
   全30試行は300秒の `simulation_duration_target` で終了した。
-- 元データ: `results/wh_middle2Gate_none_24_v1_01`～`03`、
-  `results/wh_middle2Gate_ST_24_v1_01`～`03` の `configuration.yaml`、
+- 元データ: `results/None_v3/wh_middle2Gate_none_24_v1_01`～`03`、
+  `results/STseparated_v5/wh_middle2Gate_ST_24_v1_01`～`03` の `configuration.yaml`、
   `unity_experiment.json`、`test_experiment.json`、`logTest.csv`、
   `logTest_summary.csv`。`results/` はGit管理外。
   16体の参照結果は [3方式比較](pheromone_mode_front_dynamic_v1.md)。

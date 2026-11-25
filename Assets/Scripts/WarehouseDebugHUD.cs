@@ -49,7 +49,7 @@ public class WarehousePheromoneDebugger : MonoBehaviour
     [Tooltip("HUD の右端からのオフセット")]
     public float hudRight  = 10f;
     public float hudTop    = 10f;
-    public float hudWidth  = 380f;
+    public float hudWidth  = 500f;
 
     [Tooltip("上位何本のマップを表示するか")]
     public int topK = 8;
@@ -110,6 +110,7 @@ public class WarehousePheromoneDebugger : MonoBehaviour
     private GUIStyle barLabelStyle;
     private GUIStyle barValueStyle;
     private GUIStyle tabStyle;
+    private GUIStyle markerStyle;
     private Texture2D bgTex;
     private Texture2D whiteTex;
     private bool stylesInitialized = false;
@@ -559,6 +560,8 @@ public class WarehousePheromoneDebugger : MonoBehaviour
         float panelH = Mathf.Min(contentH + 12f, maxPanelH);
         bool needsScroll = contentH + 12f > panelH;
 
+        DrawSelectedMapMarkers();
+
         // 背景ボックス
         GUI.Box(new Rect(x, y, w, panelH), "", boxStyle);
 
@@ -716,6 +719,67 @@ public class WarehousePheromoneDebugger : MonoBehaviour
         GUI.EndScrollView();
     }
 
+    void DrawSelectedMapMarkers()
+    {
+        if (Event.current.type != EventType.Repaint ||
+            phero == null || !phero.visualize || !phero.IsInitialized ||
+            viewMode == MapViewMode.Shared ||
+            selectedIndex < 0 || selectedIndex >= topMaps.Count)
+            return;
+
+        Camera sceneCamera = Camera.main;
+        if (sceneCamera == null) return;
+
+        MapEntry selected = topMaps[selectedIndex];
+        if (selected.sIdx >= 0)
+        {
+            ShelfUnit shelf = phero.GetShelfByIndex(selected.sIdx);
+            if (shelf != null)
+            {
+                string shelfLabel = string.IsNullOrEmpty(shelf.shelfID)
+                    ? $"S{selected.sIdx}" : shelf.shelfID;
+                DrawWorldMarker(sceneCamera, shelf.transform.position + Vector3.up * 1.5f,
+                    shelfLabel, new Color(1f, 0.78f, 0.16f));
+            }
+        }
+
+        if (manager == null) return;
+        bool sameGate = selected.eIdx >= 0 && selected.eIdx == selected.xIdx;
+        if (selected.eIdx >= 0 && manager.TryGetGateCenter(selected.eIdx, out Vector3 entrance))
+            DrawWorldMarker(sceneCamera, entrance + Vector3.up * 1.1f,
+                sameGate ? $"E{selected.eIdx} / X{selected.xIdx}" : $"E{selected.eIdx}",
+                new Color(0.25f, 0.82f, 1f));
+
+        if (selected.xIdx >= 0 && !sameGate &&
+            manager.TryGetGateCenter(selected.xIdx, out Vector3 exit))
+        {
+            DrawWorldMarker(sceneCamera, exit + Vector3.up * 1.1f,
+                $"X{selected.xIdx}", new Color(0.35f, 1f, 0.55f));
+        }
+    }
+
+    void DrawWorldMarker(Camera sceneCamera, Vector3 worldPosition, string label, Color accent)
+    {
+        Vector3 screenPosition = sceneCamera.WorldToScreenPoint(worldPosition);
+        if (screenPosition.z <= 0f || screenPosition.x < 0f || screenPosition.x > Screen.width ||
+            screenPosition.y < 0f || screenPosition.y > Screen.height)
+            return;
+
+        GUIContent content = new GUIContent(label);
+        float width = Mathf.Max(44f, markerStyle.CalcSize(content).x + 14f);
+        float height = lineH + 6f;
+        Rect rect = new Rect(screenPosition.x - width * 0.5f,
+            Screen.height - screenPosition.y - height * 0.5f, width, height);
+
+        Color previous = GUI.color;
+        GUI.color = new Color(0.05f, 0.06f, 0.08f, 0.88f);
+        GUI.DrawTexture(rect, whiteTex);
+        GUI.color = accent;
+        GUI.DrawTexture(new Rect(rect.x, rect.y, 4f, rect.height), whiteTex);
+        GUI.color = previous;
+        GUI.Label(new Rect(rect.x + 5f, rect.y, rect.width - 5f, rect.height), content, markerStyle);
+    }
+
     // ==========================================
     //  描画ヘルパー
     // ==========================================
@@ -822,17 +886,23 @@ public class WarehousePheromoneDebugger : MonoBehaviour
         headerStyle.fontSize  = fontSize + 2;
         headerStyle.fontStyle = FontStyle.Bold;
         headerStyle.normal.textColor = new Color(1f, 0.7f, 0.2f);
+        headerStyle.wordWrap = false;
+        headerStyle.clipping = TextClipping.Clip;
 
         labelStyle = new GUIStyle(GUI.skin.label);
         labelStyle.fontSize  = fontSize;
         labelStyle.normal.textColor = new Color(0.72f, 0.72f, 0.72f);
         labelStyle.alignment = TextAnchor.MiddleLeft;
         labelStyle.richText  = true;
+        labelStyle.wordWrap = false;
+        labelStyle.clipping = TextClipping.Clip;
 
         valueStyle = new GUIStyle(GUI.skin.label);
         valueStyle.fontSize  = fontSize;
         valueStyle.normal.textColor = Color.white;
         valueStyle.alignment = TextAnchor.MiddleRight;
+        valueStyle.wordWrap = false;
+        valueStyle.clipping = TextClipping.Clip;
 
         sectionStyle = new GUIStyle(GUI.skin.label);
         sectionStyle.fontSize  = fontSize;
@@ -840,11 +910,15 @@ public class WarehousePheromoneDebugger : MonoBehaviour
         sectionStyle.normal.textColor = new Color(0.5f, 0.85f, 1f);
         sectionStyle.alignment = TextAnchor.MiddleLeft;
         sectionStyle.richText  = true;
+        sectionStyle.wordWrap = false;
+        sectionStyle.clipping = TextClipping.Clip;
 
         footerStyle = new GUIStyle(GUI.skin.label);
         footerStyle.fontSize  = fontSize - 2;
         footerStyle.normal.textColor = new Color(0.45f, 0.45f, 0.5f);
         footerStyle.richText  = true;
+        footerStyle.wordWrap = false;
+        footerStyle.clipping = TextClipping.Clip;
 
         barLabelStyle = new GUIStyle(labelStyle);
         barLabelStyle.wordWrap = false;
@@ -858,6 +932,16 @@ public class WarehousePheromoneDebugger : MonoBehaviour
         tabStyle = new GUIStyle(GUI.skin.button);
         tabStyle.fontSize = Mathf.Max(11, fontSize - 2);
         tabStyle.alignment = TextAnchor.MiddleCenter;
+        tabStyle.wordWrap = false;
+        tabStyle.clipping = TextClipping.Clip;
+
+        markerStyle = new GUIStyle(GUI.skin.label);
+        markerStyle.fontSize = fontSize;
+        markerStyle.fontStyle = FontStyle.Bold;
+        markerStyle.alignment = TextAnchor.MiddleCenter;
+        markerStyle.normal.textColor = Color.white;
+        markerStyle.wordWrap = false;
+        markerStyle.clipping = TextClipping.Clip;
 
         stylesInitialized = true;
     }

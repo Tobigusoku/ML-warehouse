@@ -16,8 +16,8 @@
 - いずれもPPO 5,000万step、6学習環境 x 各16Agent、trainer seed 1～3を予定。
   STのテストは最終ONNX、決定的推論、1環境 x 16Agent、300シミュレーション秒 x
   trial seed 1～5。学習/テストConfigとEnvironment Presetのハッシュが3runとも一致。
-- 生データ: `results/wh_middle2Gate_STvector_16_v1_0{1,2,3}/` と
-  `results/wh_middle2Gate_taskVector_16_v1_0{1,2,3}/`。`results/` はGit管理外。
+- 生データ: `results/STseparated_vector_v1_/wh_middle2Gate_STvector_16_v1_0{1,2,3}/` と
+  `results/taskSeparated_vector_v1_/wh_middle2Gate_taskVector_16_v1_0{1,2,3}/`。`results/` はGit管理外。
 
 ## 観察された事実
 

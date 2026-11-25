@@ -93,6 +93,9 @@ environmentInstances[]:
 推論中の右側HUDは1枚だけ表示される。`TaskSeparated` の上部タブでは、`E×S×X` は完全タスクマップ1枚、
 `E→S` は出口をまたいだ合算、`S→X` は入口をまたいだ合算である。`SubtaskSeparated` では実在する
 `E→S` と `S→X` の2表示だけを使う。選択中レイヤーが床ヒートマップへ反映される。
+選択中レイヤーの棚と入口・出口ゲートには、Game View上で棚ID、E番号、X番号の印を重ねる。
+完全タスクで入口と出口が同じゲートの場合は印を1つにまとめる。HUDの標準幅は500pxで、
+画面幅が足りないときは縮小する。1行の項目は折り返さず、幅からはみ出す部分を切り詰める。
 表示が画面高を超えた場合はHUD内をスクロールする。
 
 ## 1. 実験プリセットを一度作る
@@ -221,7 +224,7 @@ Editorから学習する場合、`mlagents-learn --run-id` の値はUnity Editor
 conda環境を有効化したPowerShellで、プロジェクト直下へ移動して実行する。
 
 ```powershell
-mlagents-learn warehouse_training.yaml --run-id wh_task_v1_s01 --results-dir results --seed 1
+mlagents-learn warehouse_training.yaml --run-id wh_task_v1_s01 --results-dir results/task_v1 --seed 1
 ```
 
 `Waiting for Unity environment` と表示されたら、Unity EditorでPlayを押す。
@@ -241,7 +244,7 @@ Pheromone Mode: TaskSeparated
 ### 3-3. 学習後に確認するファイル
 
 ```text
-results/wh_task_v1_s01/
+results/task_v1/wh_task_v1_s01/
   configuration.yaml
   unity_experiment.json
   ...ML-Agentsが出力する学習結果...
@@ -267,9 +270,12 @@ Unity Editorを接続する手順とは別である。
   必要。
 - 正式なConfigではEnvironment Preset欄とプレビューに出る出典・寸法を確認する。
   Environment Presetが空なら旧Config内の環境値が使われ、Consoleにも警告が出る。
-- `tr.py` はrun IDを `MLAGENTS_RUN_ID`、プロジェクト直下のresults絶対パスを
+- `tr.py` はrun IDを `MLAGENTS_RUN_ID`、Config別のresults絶対パスを
   `WAREHOUSE_RESULTS_DIR` としてUnityアプリへ渡す。そのため、`unity_experiment.json` と
-  ML-Agentsの出力は同じ `results/<run-id>/` に保存される。
+  ML-Agentsの出力は同じ `results/<Config ID>/<run-id>/` に保存される。
+  `experiment_id` / `experiment_ids` を指定しない旧設定は従来の `results/<run-id>/` を使う。
+  2026-11-19に保存済み65runはJSONのConfig IDに従ってConfig別フォルダへ移動済み。
+  旧配置の読み取りは未移行データ向けに維持する。
 - 修正前の古いビルドが `App/results/<run-id>/unity_experiment.json` へ保存した場合も、
   現在の `tr.py` は学習終了後に正規の結果フォルダへコピーする。
 - 複数Playerを使う場合、古いビルドでは同じ `unity_experiment.json` への同時書き込みで
@@ -285,6 +291,7 @@ Unity Editorを接続する手順とは別である。
 
 ```text
 runs=3
+experiment_id=task_v1
 prefix=wh_task_v1_s
 digits=2
 start=1
@@ -303,6 +310,10 @@ extra_args=
 ```
 
 これでrun ID `wh_task_v1_s01`、`s02`、`s03` にtrainer seed 1、2、3が順番に対応する。
+`experiment_id` はConfigアセットの `Config Id` と完全一致させる。このIDでPlayer内のConfigを
+選択し、保存先を `results/task_v1/<run-id>/` にする。run IDの命名はConfig IDから独立してよい。
+単一Config指定でも、Configをカタログへ登録してPlayerを再ビルドしてから学習する。
+旧設定ファイルで `experiment_id` がなければ、Player側で選ばれたConfigと平坦な結果配置を維持する。
 `trainer_seeds` の個数が `runs` と違う、負数や重複がある場合は学習開始前に停止する。
 各seedは `mlagents-learn --seed` へ渡され、ML-Agentsの `configuration.yaml` と
 Unityの `unity_experiment.json` に記録される。`extra_args` へ `--seed` を重ねて指定しない。
@@ -337,20 +348,123 @@ run ID側では末尾の区切りを一度取り除き、指定した区切り�
 `tr.py` はConfig IDを `WAREHOUSE_EXPERIMENT_CONFIG_ID` としてUnityへ渡し、同じPlayer内の全環境へ
 同一Configを適用する。PlayerにIDがなければ起動時に停止する。学習中と終了後に
 `unity_experiment.json` のrun ID、trainer seed、実際のConfig IDを照合し、不一致なら停止する。
+各Configの結果は `results/<Config ID>/<run-id>/` に入る。ONNXのコピー先は従来どおり
+`Assets/Models/<run-id>.onnx` で、モデル名にはConfig IDを強制しない。
 `experiment_ids` はConfigアセット内の `Config Id` と完全一致させる。`prefix` に区切りの `_` が
 あってもIDの末尾へ追加しない。`tr.py` は学習前と `--dry-run` 時にローカルのカタログを確認し、
 登録外のIDには近い候補を表示する。ビルド済みPlayer内の登録内容はPlayer起動時にも検証する。
-開始前に全run IDの重複と既存results/Modelsとの衝突を調べ、バッチでは `force=true` を認めない。
-現在の `tr.txt` は従来どおりPrefabに設定されたConfigを使う。
+開始前に新しい階層と旧階層の全run IDの重複、および既存Modelsとの衝突を調べる。
+バッチでは `force=true` を認めない。現在の `tr.txt` は `experiment_id=None_v4` を指定する。
 
 学習自体が完了した後に `tr.py` のモデルコピーだけが失敗した場合は、
 `python tr.py tr_batch.txt --resume-batch --dry-run` で再利用対象を確認し、
 `python tr.py tr_batch.txt --resume-batch` で続きから実行する。
-既存runはUnityのConfig ID・seedとtrainerの最終stepが目標step以上であることを確認し、
-ONNXを回収して学習を飛ばす。未完了runや不一致のrunは再利用せず停止する。
+既存runは新しい階層と旧階層の両方から探し、UnityのConfig ID・seedとtrainerの最終stepが
+目標step以上であることを確認してONNXを回収する。未完了runや不一致のrunは再利用せず停止する。
 Unityの `unity_experiment.json` はUTF-8 BOM付きでも読み取る。
 
 ### 4-4. 学習中の段階別指標を確認する
+
+学習効率比較では `tr_learning_curve.txt` を使う。`None_v4` と
+`STseparated_successRoute_v3` を各trainer seed 1～3で順番に学習する。
+専用の `warehouse_training_learning_curve.yaml` は通常のPPO設定を維持し、
+`checkpoint_interval: 1000000`、`keep_checkpoints: 55` で
+100万stepごとの途中モデルを残す。実行前に専用Player
+`App/learning_curve/ML-warehouse.exe` とConfigカタログを確認する。
+
+```powershell
+python tr.py tr_learning_curve.txt --dry-run
+python tr.py tr_learning_curve.txt
+```
+
+学習中のモデルは `results/<Config ID>/<run ID>/WarehouseRobot/` 内の
+ML-Agents checkpointとして保存される。`tr.py` が `Assets/Models` 直下へコピーするのは
+学習完了時の最終モデルだけ。途中ONNXをUnityで選ぶ場合は、学習完了後に次を実行する。
+
+```powershell
+python export_learning_curve_checkpoints.py --dry-run
+python export_learning_curve_checkpoints.py
+```
+
+途中ONNXは `Assets/Models/<run ID>/<run ID>_step_<実際のstep数>.onnx` にコピーされる。
+`.pt` と元のONNXは `results/` に残す。再実行時は同じファイルを再利用し、内容が異なる場合は
+上書きせず停止する。途中モデルの固定seed推論は次の専用Sceneから実行する。
+
+1. `Assets/Scenes/ml learning curve test.unity` を開き、`Env ML Learning Curve` の
+   `WarehouseLearningCurveTestRunner` を選ぶ。
+2. `Curve Config Id` を `None_v4` にしてPlayする。終了後、
+   `STseparated_successRoute_v3` に変更して再度Playする。両Configは別バッチで実行する。
+3. 各バッチはtrainer seed 1～3のrunから1・2・5・10・20・35・50百万stepに最も近い
+   checkpointを自動選択する。1バッチ21モデル、計42モデル。
+   `Trials Per Model=5`、`Fixed Duration=300秒`、trial seed 1～5を同じ条件にする。
+   実時間の安全上限は1試行900秒に設定してある。各試行の `stop_reason` が
+   `simulation_duration_target` か確認する。
+
+出力は `results/<Config ID>/<run ID>/checkpoint_tests/<Evaluation ID>/<model name>/` の
+`logTest.csv`、`logTest_summary.csv`、`test_experiment.json` に分ける。
+学習効率の一括評価では `Write Pheromone Reports` をオフにして試行ごとの図出力を省く。
+図が必要な再評価ではこの項目をオンにし、別の `Evaluation ID` を使う。
+実際のstep数はモデル名に入る。完了済みcheckpointは同じ設定なら次回Playでスキップする。
+中断したcheckpointの部分結果は `_incomplete/` に退避してそのモデルを試行1からやり直す。
+評価条件を変える場合は `Evaluation ID` も変え、既存の正式結果を上書きしない。
+この自動選択はUnity Editor内で行う。評価完了後は次のコマンドで、
+`learning_curve_v1` の42モデル×5試行、設定の一致、全試行の300秒正常終了を検証し、
+trainer seedごとの5試行平均とConfigごとの3 seed平均を出す。
+
+```powershell
+python analyze_learning_curve.py
+```
+
+`results/learning_curve_analysis_v1/` に試行別、trainer seed別、Config別のCSVを保存する。
+`threshold_summary.csv` には完了150・200・210件への初回到達checkpointをseed別に保存し、
+50Mまで未到達なら到達stepを空欄にする。
+Matplotlibが入ったPythonで実行すると `docs/images/small_2gate_learning_curve_v1.png` も更新する。
+完了数はtrainer seedごとの線と平均を一緒に見て、15試行を独立した学習例として扱わない。
+報酬はNoneとSTで設計が異なるため、報酬曲線の絶対値だけでは比較しない。
+
+trainer seed 4・5を追加する際は、既存runに触れない専用設定を使用する。
+学習用Player・Configカタログ・PPO YAMLは上記と同じで、Player再ビルドは不要。
+
+```powershell
+python tr.py tr_learning_curve_seeds_04_05.txt --dry-run
+python tr.py tr_learning_curve_seeds_04_05.txt
+python export_learning_curve_checkpoints.py --settings tr_learning_curve_seeds_04_05.txt --dry-run
+python export_learning_curve_checkpoints.py --settings tr_learning_curve_seeds_04_05.txt
+```
+
+追加ONNXをUnityへimport後、`ml learning curve test.unity` のランナーで
+`Trainer Seeds` を `1, 2, 3, 4, 5`、`Milestone Millions` を
+`1, 2, 5, 10, 20, 25, 30, 35, 50` にする。`Curve Config Id` を
+`None_v4` にしてPlayし、自動停止後に `STseparated_successRoute_v3` へ変更して再度Playする。
+`Trials Per Model=5`、`Fixed Duration=300秒`、trial seed 1～5、
+`Evaluation Id=learning_curve_v1`、`Skip Completed Checkpoints=on`、
+`Write Pheromone Reports=off` など既存の評価設定は維持する。
+各Configは45モデルを選ぶが、seed 1～3の既存7地点×3はスキップされ、
+新規評価は各24モデル。20M～35Mの150件到達位置を25M・30Mで絞る。
+
+既存の成功経路ST seed 1は35Mで111.2件、50Mで151.2件なので、
+両Configの上記テストが終わった後、`Curve Config Id=STseparated_successRoute_v3`、
+`Trainer Seeds=1`、`Milestone Millions=40,45` でもPlayする。
+新seedで35M時点の完了数が150件未満、50M時点が150件以上のrunがあれば、
+同じ設定でそのseedの40M・45Mも追加する。
+追加地点の結果は既存と同じ `learning_curve_v1` に保存される。
+集計スクリプトは追加地点が一部のrunにしかなくても、seed別の閾値表に取り込む。
+両Configのテストが完了したら次を実行し、元の3 seed解析とは別のCSV・図を作る。
+
+```powershell
+python analyze_learning_curve.py --trainer-seeds 1,2,3,4,5
+```
+
+出力名には `_seeds_01_02_03_04_05` が付く。学習中にConfigアセットを変更しない。
+
+2026-11-25に保存したテストSceneでは、実際の `Milestone Millions` は
+`10, 15, 20, 25, 30, 35, 40, 45, 50`、`Trainer Seeds` は `1, 2, 3, 4, 5`。
+このバッチは推論中なので、実行中のPlayは止めずに終える。
+seed 1～3の1・2・5Mは既に評価済みだが、seed 4・5の1・2・5Mは含まれない。
+`analyze_learning_curve.py --trainer-seeds 1,2,3,4,5` は共通の10～50Mを使い、
+一部seedだけにあるcheckpointはseed別CSVへ残す。
+新seedの初期段階も5 seedで比較する場合は、両Configについて
+`Trainer Seeds=4,5`、`Milestone Millions=1,2,5` を同じ評価設定で追加実行する。
 
 新しい学習では、次のイベント数がML-Agentsのsummary区間ごとの合計としてTensorBoardへ出る。
 
@@ -367,7 +481,7 @@ Warehouse/Episode/Fall
 学習終了後、選ばれた最終モデルは次の名前にそろえられる。
 
 ```text
-results/wh_task_v1_s01/wh_task_v1_s01.onnx
+results/task_v1/wh_task_v1_s01/wh_task_v1_s01.onnx
 Assets/Models/wh_task_v1_s01.onnx
 ```
 
@@ -381,10 +495,13 @@ Assets/Models/wh_task_v1_s01.onnx
 `wh_task_v1_s01.onnx` をテストする時、ランナーは次を読む。
 
 ```text
-results/wh_task_v1_s01/unity_experiment.json
+results/task_v1/wh_task_v1_s01/unity_experiment.json
 ```
 
 そのJSONの `presetAssetGuid` を使って、学習時のConfigアセットを自動で選択する。
+既存の `results/<run-id>/unity_experiment.json` も探す。同じrun IDの記録が複数見つかったら
+誤選択を避けるため停止する。Config別フォルダ名とJSON内のConfig IDも照合する。
+テストCSVとフェロモン図は見つけた学習結果フォルダへ保存する。
 ビルド版で学習してGUIDが記録されていない場合、Editorテストではプロジェクト内のConfigを
 検索し、Config ID、アセット名、内容ハッシュから自動選択する。その後、学習時に記録された
 ConfigとEnvironment Presetの内容ハッシュを照合する。
@@ -466,7 +583,7 @@ Manual Experiment Config: 任意のWarehouseExperimentConfig
 モデルごとの出力先:
 
 ```text
-results/<model-name>/
+results/<Config ID>/<model-name>/
   logTest.csv
   logTest_summary.csv
   test_experiment.json
@@ -502,7 +619,8 @@ results/<model-name>/
 - 同じモデル名を再テストすると、同じ場所の `logTest.csv` とフェロモン出力を上書きする。
   現状では、再テスト前に結果を別名で退避するか、モデル/run IDを新しくする必要がある。
 
-`results/<Test Batch Id>/unity_experiment.json` はテスト環境の起動時に一度だけ書かれる。
+`results/<Config ID>/<Test Batch Id>/unity_experiment.json` はテスト環境の起動時に一度だけ書かれる。
+未移行の旧runのモデル別テスト結果は従来の `results/<model-name>/` に保存される。
 モデルごとの自動/手動選択の記録は、それぞれの `test_experiment.json` を参照する。
 
 ## 6. 比較実験で固定するもの
@@ -535,7 +653,7 @@ ONNXテストでは各runの学習記録からConfigを自動選択する。
 
 | 症状 | 最初に見る場所 |
 | --- | --- |
-| 自動Config選択に失敗する | モデル名とrun IDが同じか、`results/<model-name>/unity_experiment.json` があるか |
+| 自動Config選択に失敗する | モデル名とrun IDが同じか、`results/<Config ID>/<run-id>/unity_experiment.json` または旧 `results/<run-id>/unity_experiment.json` があるか |
 | 設定ハッシュ不一致で止まる | 学習後に同じConfig Assetを編集していないか。新しいv2 Assetを作る |
 | 起動直後にエラー | `Use Experiment Config` がオンなのにAsset未指定ではないか |
 | Agent Count調整後に停止する | `Agent Count` が1以上か、`Agent Prefab` が設定済みか、Robot Agentsに参照切れ・重複・別環境Agentがないか |

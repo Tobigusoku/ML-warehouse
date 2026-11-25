@@ -30,9 +30,9 @@ Configアセットのフィールド差はID・名前と `pheromoneRewardScale`�
 
 元データ:
 
-- 報酬なし: `results/wh_middle2Gate_ST_16_noRw_v1_01/` ～ `_03/` の
+- 報酬なし: `results/STseparated_noRw_v1/wh_middle2Gate_ST_16_noRw_v1_01/` ～ `_03/` の
   `logTest.csv`、`logTest_summary.csv`、`test_experiment.json`、`unity_experiment.json`、`configuration.yaml`
-- 報酬あり: `results/wh_middle2Gate_ST_16_v4_01/` ～ `_03/` の同名ファイル
+- 報酬あり: `results/STseparated_v4/wh_middle2Gate_ST_16_v4_01/` ～ `_03/` の同名ファイル
 
 ### 解釈と次の検証
 
