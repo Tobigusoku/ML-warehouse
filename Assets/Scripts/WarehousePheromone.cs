@@ -135,6 +135,27 @@ public class WarehousePheromone : MonoBehaviour
 
     private int tickCount = 0;
     private bool initialized = false;
+    private bool recordWithoutFeedback;
+
+    // None keeps its original observation/reward gates. Only storage and deposition
+    // use the recording layout; this is enabled by the inference runner, not Config.
+    public bool IsRecordingOnly => recordWithoutFeedback && pheromoneMode == WarehousePheromoneMode.None;
+    public bool CanDepositPheromone => IsRecordingOnly ||
+        (usePheromone && pheromoneMode != WarehousePheromoneMode.None);
+    public WarehousePheromoneMode MapMode => IsRecordingOnly
+        ? WarehousePheromoneMode.SubtaskSeparated : pheromoneMode;
+
+    public void ConfigureRecordingWithoutFeedback(bool enabled)
+    {
+        bool next = enabled && pheromoneMode == WarehousePheromoneMode.None;
+        if (recordWithoutFeedback == next) return;
+        recordWithoutFeedback = next;
+        if (initialized)
+        {
+            AllocateMaps();
+            ResetAll();
+        }
+    }
 
     // ==========================================
     //  可視化タイル
@@ -228,7 +249,7 @@ public class WarehousePheromone : MonoBehaviour
         int deliveringCount;
         int returningCount;
 
-        switch (pheromoneMode)
+        switch (MapMode)
         {
             case WarehousePheromoneMode.SubtaskSeparated:
                 deliveringCount = entranceCount * safeShelfCount;
@@ -245,13 +266,13 @@ public class WarehousePheromone : MonoBehaviour
         }
 
         pheroDelivering = CreateMaps(deliveringCount);
-        pheroReturning = pheromoneMode == WarehousePheromoneMode.SubtaskSeparated
+        pheroReturning = MapMode == WarehousePheromoneMode.SubtaskSeparated
             ? CreateMaps(returningCount)
             : pheroDelivering;
 
         directionXDelivering = CreateMaps(deliveringCount);
         directionZDelivering = CreateMaps(deliveringCount);
-        if (pheromoneMode == WarehousePheromoneMode.SubtaskSeparated)
+        if (MapMode == WarehousePheromoneMode.SubtaskSeparated)
         {
             directionXReturning = CreateMaps(returningCount);
             directionZReturning = CreateMaps(returningCount);
@@ -289,7 +310,7 @@ public class WarehousePheromone : MonoBehaviour
 
     int MapKey(bool isDelivering, int entranceIdx, int shelfIdx, int exitIdx)
     {
-        switch (pheromoneMode)
+        switch (MapMode)
         {
             case WarehousePheromoneMode.TaskSeparated:
                 return RouteKey(entranceIdx, shelfIdx, exitIdx);
@@ -424,7 +445,7 @@ public class WarehousePheromone : MonoBehaviour
     public float StepPheromone(Vector3 worldPos, Vector3 worldMovement, bool isDelivering,
                                 int entranceIdx, int shelfIdx, int exitIdx)
     {
-        if (!usePheromone || pheromoneMode == WarehousePheromoneMode.None ||
+        if (!CanDepositPheromone ||
             depositTiming != WarehousePheromoneDepositTiming.EveryStep) return 0f;
         EnsureInitialized();
         if (!initialized || shelfCount == 0) return 0f;
@@ -433,7 +454,7 @@ public class WarehousePheromone : MonoBehaviour
         if (cellIdx < 0) return 0f;
         if (entranceIdx < 0 || shelfIdx < 0 || exitIdx < 0) return 0f;
         return DepositAtCell(cellIdx, worldMovement, isDelivering,
-            entranceIdx, shelfIdx, exitIdx, true);
+            entranceIdx, shelfIdx, exitIdx, !IsRecordingOnly);
     }
 
     public float GetFirstVisitReward(int cellIdx, bool isDelivering,
@@ -451,7 +472,7 @@ public class WarehousePheromone : MonoBehaviour
                                       Dictionary<int, Vector3> returningRoute,
                                       int entranceIdx, int shelfIdx, int exitIdx)
     {
-        if (!usePheromone || pheromoneMode == WarehousePheromoneMode.None ||
+        if (!CanDepositPheromone ||
             depositTiming != WarehousePheromoneDepositTiming.OnTaskCompleted ||
             entranceIdx < 0 || shelfIdx < 0 || exitIdx < 0) return;
         EnsureInitialized();
@@ -670,11 +691,15 @@ public class WarehousePheromone : MonoBehaviour
     /// <summary> 初期化済みかどうか </summary>
     public bool IsInitialized => initialized;
 
+    // Jagged arrays are not restored by Unity's script hot reload, even if the
+    // private initialized flag was restored. A running evaluation cannot resume.
+    public bool HasRuntimeMaps => initialized && pheroDelivering != null && pheroReturning != null;
+
     public WarehousePheromoneMode Mode => pheromoneMode;
 
     public WarehousePheromoneContent Content => pheromoneContent;
 
-    public bool SupportsCompleteRouteMaps => pheromoneMode == WarehousePheromoneMode.TaskSeparated;
+    public bool SupportsCompleteRouteMaps => MapMode == WarehousePheromoneMode.TaskSeparated;
 
     public int PheromoneObservationSize =>
         observationFormat == WarehousePheromoneObservationFormat.VectorField27 ? 27 : 9;
@@ -759,14 +784,14 @@ public class WarehousePheromone : MonoBehaviour
             return false;
 
         System.Array.Clear(output, 0, cellCount);
-        if (pheromoneMode == WarehousePheromoneMode.TaskSeparated)
+        if (MapMode == WarehousePheromoneMode.TaskSeparated)
         {
             for (int x = 0; x < exitCount; x++)
                 AddMap(pheroDelivering[RouteKey(entranceIdx, shelfIdx, x)], output);
             return true;
         }
 
-        float[] source = pheromoneMode == WarehousePheromoneMode.SubtaskSeparated
+        float[] source = MapMode == WarehousePheromoneMode.SubtaskSeparated
             ? pheroDelivering[SubtaskKey(true, entranceIdx, shelfIdx, 0)]
             : pheroDelivering[0];
         System.Array.Copy(source, output, cellCount);
@@ -781,14 +806,14 @@ public class WarehousePheromone : MonoBehaviour
             return false;
 
         System.Array.Clear(output, 0, cellCount);
-        if (pheromoneMode == WarehousePheromoneMode.TaskSeparated)
+        if (MapMode == WarehousePheromoneMode.TaskSeparated)
         {
             for (int e = 0; e < entranceCount; e++)
                 AddMap(pheroReturning[RouteKey(e, shelfIdx, exitIdx)], output);
             return true;
         }
 
-        float[] source = pheromoneMode == WarehousePheromoneMode.SubtaskSeparated
+        float[] source = MapMode == WarehousePheromoneMode.SubtaskSeparated
             ? pheroReturning[SubtaskKey(false, 0, shelfIdx, exitIdx)]
             : pheroReturning[0];
         System.Array.Copy(source, output, cellCount);
@@ -1135,7 +1160,7 @@ public class WarehousePheromone : MonoBehaviour
         int visualSIdx = (visualizeShelf != null)
             ? GetShelfIndex(visualizeShelf) : -1;
 
-        if (pheromoneMode == WarehousePheromoneMode.Shared)
+        if (MapMode == WarehousePheromoneMode.Shared || MapMode == WarehousePheromoneMode.None)
         {
             float[] shared = isDelivering ? pheroDelivering[0] : pheroReturning[0];
             System.Array.Copy(shared, displayMap, cellCount);

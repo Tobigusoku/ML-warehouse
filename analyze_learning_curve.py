@@ -239,7 +239,8 @@ def plot(seeds: list[dict], overall: list[dict], trainer_seeds: tuple[int, ...],
             top.plot([r["milestone_million"] for r in rows],
                      [r["mean_completed"] for r in rows], color=colors[config],
                      alpha=0.35, linewidth=1.5, marker="o", markersize=3)
-        rows = sorted((r for r in overall if r["config"] == config),
+        rows = sorted((r for r in overall if r["config"] == config and
+                       r["milestone_million"] in common_milestones),
                       key=lambda r: r["milestone_million"])
         top.plot([r["milestone_million"] for r in rows],
                  [r["mean_completed"] for r in rows], color=colors[config],

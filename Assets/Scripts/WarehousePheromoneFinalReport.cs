@@ -54,7 +54,8 @@ public class WarehousePheromoneFinalReport : MonoBehaviour
         emitted = true;
 
         var runner = FindObjectOfType<WarehouseModelTestRunner>();
-        if (runner == null || !runner.isTestMode || runner.skipResultLogging)
+        if (runner == null || !runner.isTestMode || runner.skipResultLogging ||
+            !runner.WritePheromoneReportsEnabled)
             return;
 
         var phero = FindObjectOfType<WarehousePheromone>();
@@ -144,7 +145,7 @@ public class WarehousePheromoneFinalReport : MonoBehaviour
                 globalRouteMax = Mathf.Max(globalRouteMax, phero.CalcValuesStats(routeMap).max);
             }
         }
-        else if (phero.Mode == WarehousePheromoneMode.SubtaskSeparated)
+        else if (phero.MapMode == WarehousePheromoneMode.SubtaskSeparated)
         {
             for (int e = 0; e < phero.EntranceCount; e++)
             for (int s = 0; s < phero.ShelfCount; s++)
@@ -177,7 +178,7 @@ public class WarehousePheromoneFinalReport : MonoBehaviour
                     true, e, s, x, summary);
             }
         }
-        else if (phero.Mode == WarehousePheromoneMode.SubtaskSeparated)
+        else if (phero.MapMode == WarehousePheromoneMode.SubtaskSeparated)
         {
             for (int e = 0; e < phero.EntranceCount; e++)
             for (int s = 0; s < phero.ShelfCount; s++)

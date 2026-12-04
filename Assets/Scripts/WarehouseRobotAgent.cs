@@ -575,8 +575,15 @@ public class WarehouseRobotAgent : Agent
         else stuckTimer = 0f;
 
         if (pheromone != null && pheromone.depositTiming == WarehousePheromoneDepositTiming.OnTaskCompleted &&
-            pheromone.usePheromone && pheromoneShelfIndex >= 0)
+            pheromone.CanDepositPheromone && pheromoneShelfIndex >= 0)
             RecordSuccessfulRouteCandidate(pheromoneIsDelivering, pheromoneShelfIndex, pheromoneMovement);
+
+        // Passive EveryStep recording uses the pre-transition position/task. Exit
+        // completion below may reset the Agent and teleport it to a new entrance.
+        if (pheromone != null && pheromone.IsRecordingOnly &&
+            pheromone.depositTiming == WarehousePheromoneDepositTiming.EveryStep && pheromoneShelfIndex >= 0)
+            pheromone.StepPheromone(transform.position, pheromoneMovement, pheromoneIsDelivering,
+                spawnEntranceIndex, pheromoneShelfIndex, targetExitIndex);
 
         if (currentPhase == Phase.Delivering)
             CheckAutoDropAtShelf();
@@ -609,7 +616,8 @@ public class WarehouseRobotAgent : Agent
         //   - DELIVERING: targetShelfTransform から毎回取得
         //   - RETURNING : CompleteDrop 時に保存した lastDroppedShelfIndex を使用
         // ==========================================
-        if (pheromone != null && pheromone.depositTiming == WarehousePheromoneDepositTiming.EveryStep)
+        if (pheromone != null && !pheromone.IsRecordingOnly &&
+            pheromone.depositTiming == WarehousePheromoneDepositTiming.EveryStep)
         {
             if (pheromoneShelfIndex >= 0)
             {

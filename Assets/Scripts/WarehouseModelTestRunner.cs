@@ -84,6 +84,9 @@ public class WarehouseModelTestRunner : MonoBehaviour
     [Tooltip("Run inference without writing CSV, JSON, or pheromone reports. Existing results are left untouched.")]
     public bool skipResultLogging = false;
 
+    [Tooltip("When exporting reports for None, record subtask maps without observation or pheromone reward. Uses the Config's deposition and evaporation settings.")]
+    public bool recordNoneRouteMaps = true;
+
     private WarehouseTrainingManager manager;
     private WarehouseRobotAgent[] agents;
     private bool running;
@@ -154,6 +157,13 @@ public class WarehouseModelTestRunner : MonoBehaviour
         public bool deterministicInference;
         public int environmentInstanceCount;
         public int effectiveAgentCount;
+        public bool recordNoneRouteMaps;
+        public string recordedMapMode;
+        public string recordedMapDepositTiming;
+        public float recordedMapCellSize;
+        public float recordedMapSecretionAmount;
+        public float recordedMapEvaporationRate;
+        public int recordedMapEvaporationInterval;
         public string savedAt;
     }
 
@@ -358,6 +368,12 @@ public class WarehouseModelTestRunner : MonoBehaviour
         return true;
     }
 
+    public bool WritePheromoneReportsEnabled => ShouldWritePheromoneReports();
+
+    protected bool RecordNoneRouteMapsEnabled => isTestMode && !skipResultLogging &&
+        ShouldWritePheromoneReports() && recordNoneRouteMaps && selectedConfig != null &&
+        selectedConfig.pheromoneMode == WarehousePheromoneMode.None;
+
     bool TryValidateModelConfig(NNModel model, out WarehouseExperimentProvenance provenance,
                                 out string provenancePath, out string reason)
     {
@@ -416,6 +432,8 @@ public class WarehouseModelTestRunner : MonoBehaviour
     {
         ApplyModel(model);
         WarehousePheromone phero = GetComponentInChildren<WarehousePheromone>(true);
+        if (phero != null)
+            phero.ConfigureRecordingWithoutFeedback(RecordNoneRouteMapsEnabled);
         bool writeResults = !skipResultLogging;
         string resultDir = writeResults ? GetResultDirectory(model.name, trainingProvenancePath) : null;
         var trialResults = new List<TrialResult>();
@@ -966,6 +984,7 @@ public class WarehouseModelTestRunner : MonoBehaviour
                              string trainingPath)
     {
         bool matchesTraining = HasSameConfig(selectedConfig, training, out string comparison);
+        WarehousePheromone phero = GetComponentInChildren<WarehousePheromone>(true);
         var record = new ModelTestProvenance
         {
             modelName = model != null ? model.name : string.Empty,
@@ -1004,6 +1023,13 @@ public class WarehouseModelTestRunner : MonoBehaviour
             deterministicInference = deterministicInference,
             environmentInstanceCount = WarehouseExperimentRuntime.EnvironmentInstanceCount,
             effectiveAgentCount = agents.Length,
+            recordNoneRouteMaps = phero != null && phero.IsRecordingOnly,
+            recordedMapMode = phero != null ? phero.MapMode.ToString() : string.Empty,
+            recordedMapDepositTiming = phero != null ? phero.depositTiming.ToString() : string.Empty,
+            recordedMapCellSize = phero != null ? phero.cellSize : 0f,
+            recordedMapSecretionAmount = phero != null ? phero.pheroQ : 0f,
+            recordedMapEvaporationRate = phero != null ? phero.evapRate : 0f,
+            recordedMapEvaporationInterval = phero != null ? phero.evapInterval : 0,
             savedAt = DateTime.Now.ToString("o", CultureInfo.InvariantCulture)
         };
 

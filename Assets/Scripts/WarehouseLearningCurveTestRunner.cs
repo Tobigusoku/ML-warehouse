@@ -43,6 +43,7 @@ public class WarehouseLearningCurveTestRunner : WarehouseModelTestRunner
         public int baseTrialSeed;
         public bool deterministicInference;
         public bool writePheromoneReports;
+        public bool recordNoneRouteMaps;
     }
 
     protected override bool PrepareModelsForTest(out string reason)
@@ -264,7 +265,8 @@ public class WarehouseLearningCurveTestRunner : WarehouseModelTestRunner
             reseedEachTrial = reseedEachTrial,
             baseTrialSeed = baseTrialSeed,
             deterministicInference = deterministicInference,
-            writePheromoneReports = writePheromoneReports
+            writePheromoneReports = writePheromoneReports,
+            recordNoneRouteMaps = RecordNoneRouteMapsEnabled
         };
     }
 

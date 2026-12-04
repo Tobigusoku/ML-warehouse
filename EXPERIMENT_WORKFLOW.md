@@ -403,9 +403,17 @@ python export_learning_curve_checkpoints.py
 出力は `results/<Config ID>/<run ID>/checkpoint_tests/<Evaluation ID>/<model name>/` の
 `logTest.csv`、`logTest_summary.csv`、`test_experiment.json` に分ける。
 学習効率の一括評価では `Write Pheromone Reports` をオフにして試行ごとの図出力を省く。
+2026-11-26以降は、この設定がオフならPlay終了時のフェロモン図出力も省く。
+専用Sceneの `WarehousePerformance` では `Enable Debug Log` と `Enable Debug Rays` を
+オフにして実行する。EditorでSceneを開いたまま外部から変更した場合は、
+次のPlay前にInspectorで両設定がオフであることを確認し、必要なら保存し直す。
 図が必要な再評価ではこの項目をオンにし、別の `Evaluation ID` を使う。
 実際のstep数はモデル名に入る。完了済みcheckpointは同じ設定なら次回Playでスキップする。
 中断したcheckpointの部分結果は `_incomplete/` に退避してそのモデルを試行1からやり直す。
+Play中のC#変更・再コンパイルは実行中の配列やタスク状態、Coroutineを保持できない。
+`WarehouseTestScriptReloadGuard` がテスト中の再読み込みを検出するとPlayを停止する。
+コンパイル終了後に再Playする。途中の試行をそのまま継続せず、未完了モデルを再評価する。
+コード変更はPlayを停止してから行う。大量のNullReference等が出ているPlayは待っても復旧しない。
 評価条件を変える場合は `Evaluation ID` も変え、既存の正式結果を上書きしない。
 この自動選択はUnity Editor内で行う。評価完了後は次のコマンドで、
 `learning_curve_v1` の42モデル×5試行、設定の一致、全試行の300秒正常終了を検証し、
@@ -459,12 +467,17 @@ python analyze_learning_curve.py --trainer-seeds 1,2,3,4,5
 
 2026-11-25に保存したテストSceneでは、実際の `Milestone Millions` は
 `10, 15, 20, 25, 30, 35, 40, 45, 50`、`Trainer Seeds` は `1, 2, 3, 4, 5`。
-このバッチは推論中なので、実行中のPlayは止めずに終える。
+2026-11-27に両Config・全5 seedの10～50Mの9地点の完了を確認し、
+既存の初期地点を含む540試行を検証・集計した。
 seed 1～3の1・2・5Mは既に評価済みだが、seed 4・5の1・2・5Mは含まれない。
 `analyze_learning_curve.py --trainer-seeds 1,2,3,4,5` は共通の10～50Mを使い、
 一部seedだけにあるcheckpointはseed別CSVへ残す。
 新seedの初期段階も5 seedで比較する場合は、両Configについて
 `Trainer Seeds=4,5`、`Milestone Millions=1,2,5` を同じ評価設定で追加実行する。
+計12モデル・60試行で、実時間倍率1なら合計約5時間。既存seed 1～3は再実行不要。
+追加完了後は上記の5 seed用解析コマンドを再実行すると、初期地点も5 seed平均・図に含まれる。
+2026-11-27に初期地点の補完も全て完了し、上記コマンドで全120モデル・600試行を検証した。
+現在の5 seed図・CSVは1・2・5Mを含む12地点を表示する。以前の540試行集計は補完前の確認記録である。
 
 新しい学習では、次のイベント数がML-Agentsのsummary区間ごとの合計としてTensorBoardへ出る。
 
@@ -548,6 +561,12 @@ ConfigとEnvironment Presetの内容ハッシュを照合する。
   学習済みモデルのConfig照合には既存の `unity_experiment.json` を読み込む。
   既存の結果ファイルは上書き・削除しない。Unity Consoleの進捗表示は残る。
   正式な記録を残すテストではオフに戻す。
+- `Record None Route Maps`: 初期値はオン。Noneを観測・フェロモン報酬ゼロのまま、
+  比較用の配送 `入口×棚`・帰還 `棚×出口` のマップを記録する。
+  分泌タイミング・分泌量・蒸発率・セルサイズは選択中のConfigの値を使う。
+  現行 `None_v4` は成功時分泌・蒸発率0.01で、`STseparated_successRoute_v3` と揃う。
+  通常テストでは図出力に合わせて有効になる。学習曲線テストでは
+  `Write Pheromone Reports=on` も必要。`Skip Result Logging=on` なら蓄積しない。
 - `Deterministic Inference`: 比較実験ではオンを推奨。
 - `Stop Play Mode When Finished`: オンにすると全モデル完了時にPlay Modeを自動停止する。
 
@@ -616,11 +635,50 @@ results/<Config ID>/<model-name>/
 - 各 `pheromone_trials/trial_XX/pheromone_routes` には、その試行終了時点のマップが入る。
   `TaskSeparated` は完全タスク別、`SubtaskSeparated` は配送 `入口 x 棚` と帰還 `棚 x 出口` 別になる。
   Directionalでは強度PNG/CSVに加え、倉庫ローカル方向X/ZのCSVを出力する。
+  記録専用NoneもSubtaskSeparatedと同じ命名で出力する。2ゲート・12棚なら48枚。
+  記録専用かどうか、記録マップの方式・分泌タイミング・分泌量・蒸発率・セルサイズは
+  `test_experiment.json` の `recordNoneRouteMaps` / `recordedMap...` に保存する。
 - 同じモデル名を再テストすると、同じ場所の `logTest.csv` とフェロモン出力を上書きする。
   現状では、再テスト前に結果を別名で退避するか、モデル/run IDを新しくする必要がある。
 
 `results/<Config ID>/<Test Batch Id>/unity_experiment.json` はテスト環境の起動時に一度だけ書かれる。
+
+記録用マップの追加だけなら学習し直す必要はない。新しい推論でマップを収集する。
+既存の学習曲線結果を保持して最終モデルだけ再評価する場合は、専用Sceneで
+`Milestone Millions=50`、目的の `Trainer Seeds`、`Write Pheromone Reports=on`、
+`Record None Route Maps=on`、**別の `Evaluation Id`（例: `route_review_v1`）** を使う。
+NoneとSTの記録マップを比較する際は、分泌タイミングと蒸発条件も揃える。
+通常テストで既存runを再推論する場合は、上記のとおり既存結果の退避が必要。
 未移行の旧runのモデル別テスト結果は従来の `results/<model-name>/` に保存される。
+
+### 5-5. 最終蓄積マップのNone/ST比較（2026-12-04の方針）
+
+進行中の推論を終えてPlayを停止してから、`ml learning curve test.unity` の
+`WarehouseLearningCurveTestRunner` を次の設定にする。
+
+```text
+Milestone Millions: 50
+Trainer Seeds: 1（出力確認後に1,2,3,4,5,6,7,8,9,10へ広げる）
+Trials Per Model: 1
+Stop Condition: Fixed Duration
+Duration Seconds Per Trial: 300
+Safety Timeout Seconds Per Trial: 900
+Reseed Each Trial: on
+Base Trial Seed: 1
+Deterministic Inference: on
+Evaluation Id: route_review_v1
+Skip Completed Checkpoints: on
+Write Pheromone Reports: on
+Record None Route Maps: on
+Skip Result Logging: off
+```
+
+`Curve Config Id=None_v4` と `STseparated_successRoute_v3` を別バッチで実行する。
+まずseed 1の両モデルで48枚ずつの経路PNG/CSVと記録設定を確認し、同条件で全10 seedへ広げる。
+確認分のseed 1は自動スキップされる。全20モデルの推論は合計約100分＋画像出力時間。
+保存先は `results/<Config ID>/<run ID>/checkpoint_tests/route_review_v1/<model name>/`。
+既存の学習効率評価 `learning_curve_v1` は維持する。
+図の読み取り方と定性レビューの基準は[最終蓄積マップ比較](docs/experiments/small_2gate_route_map_visual_review_v1.md)を参照。
 モデルごとの自動/手動選択の記録は、それぞれの `test_experiment.json` を参照する。
 
 ## 6. 比較実験で固定するもの

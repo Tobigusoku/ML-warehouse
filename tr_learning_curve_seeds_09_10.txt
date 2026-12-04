@@ -1,0 +1,19 @@
+# Follow-up: two additional independent training seeds for each Config.
+# Same Player, PPO settings, population and checkpoint schedule as seeds 1-8.
+experiment_ids=None_v4,STseparated_successRoute_v3
+runs=2
+trainer_seeds=9,10
+prefix=wh_small2Gate_curve_
+digits=2
+number_separator=_
+
+config=warehouse_training_learning_curve.yaml
+env=App/learning_curve/ML-warehouse.exe
+results=results
+models=Assets/Models
+behavior=WarehouseRobot
+
+no_graphics=true
+force=false
+mlagents=mlagents-learn
+extra_args=--num-envs=2 --base-port=5105

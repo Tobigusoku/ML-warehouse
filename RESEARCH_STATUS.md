@@ -1,6 +1,6 @@
 # 研究状況: ML-Warehouse
 
-最終確認日: 2026-11-25
+最終確認日: 2026-12-04
 
 このファイルはコードと研究状況の同期用である。現状、結果、問題、次作業だけを簡潔に保つ。
 記録の更新ルールは [RESEARCH_WORKFLOW.md](RESEARCH_WORKFLOW.md) にまとめる。
@@ -9,40 +9,106 @@
 直近のScalar比較は [3方式比較](docs/experiments/pheromone_mode_front_dynamic_v1.md)、
 Directionalは [分割方式比較](docs/experiments/directional_granularity_front_dynamic_v1.md) を参照。
 
-## 目下の作業（2026-11-19・未実装）
+## 目下の方針（2026-12-04）
 
-推論時に搬送タスクごとの実際の移動経路を記録する。推論終了時に各タスクの経路を
-倉庫マップ上のトレイルとして並べて出力し、入口→棚と棚→出口を区別する。
-タスク・Agent・試行を識別できる情報も併記し、NoneとSTの動きの差や迂回を目視比較する。
-表示形式と記録の間引き方は実装時に決める。
+**10 seedの学習効率・搬送数の定量比較を執筆用の基準として固め、次はNoneとSTの最終蓄積マップを比較する。**
+平均値はST寄りだが、多重比較補正後の有意差は確認できていない。改善が出るまで学習seedや
+条件を追加する進め方はいったん区切り、残っている「経路の使い方はどう違うか」を確認する。
 
-## 現在の方針（2026-11-25）
+1. 進行中のST初期1/2/5Mの補完を終え、既存の定量結果と一緒に残す。
+2. 最終50Mモデルの学習seed 1について、None/STを同じ推論seedで各300秒×1試行。
+   Noneにも比較用マップが出るかを確認する。所要は推論約10分＋画像出力。
+3. 出力確認後、同じ設定のまま両方式の学習seed 1～10へ広げる。
+   計20モデル・20試行、推論約1時間40分＋画像出力。確認済みseed 1はスキップして再利用する。
+4. 全seedを同じ棚・ゲート・フェーズで一覧化し、AIが通路選択・大きな迂回・分岐の形を定性比較する。
+   良く見える例だけに絞らず、差が小さい例やseedによる違いも残して図と説明を作る。
 
-- **学習効率比較:** `None_v4` と `STseparated_successRoute_v3` の16Agent条件を、
-  同一PPO設定・trainer seed 1～3で再学習し、各runの途中ONNX 51個を保持した。
-  各runから1・2・5・10・20・35・50百万step付近の7モデルを選び、
-  42モデル×5 trial seedの300秒推論を完了。210試行すべてで設定一致と正常終了を確認した。
-  完了搬送数の平均は10MでNone 36.0、ST 61.2、35Mで165.0対189.3、
-  50Mで211.1対210.4。中間stepでSTが高い地点はあるが、最終平均は同等で
-  trainer seed間のばらつきが大きく、学習効率改善は確定していない。
-  50MのAgent接触/完了はNone 1.175、ST 0.891で、3 trainer seedすべてSTが低い。
-  壁接触はSTが多い。報酬曲線の方式間比較は報酬設計差に注意が必要。
-  詳細と図は[学習効率比較](docs/experiments/small_2gate_learning_efficiency_v1.md)。
-- **追加学習完了・推論中:** 同じNone/ST成功経路条件のtrainer seed 4・5は
-  4 runとも50M stepまで学習済み。2026-11-25に各runのConfig ID・trainer seedと
-  51 checkpoint ONNXを確認し、計204個を `Assets/Models/<run ID>/` へコピーした。
-  専用Sceneでseed 1～5の10・15・20・25・30・35・40・45・50Mを選んで推論中。
-  既存seed 1～3の完了済みcheckpointはスキップされる。
-  新seed 4・5の1・2・5Mは今回のバッチに含まれず、必要なら別途評価する。
-  5 trainer seedのstep別完了数を主に表示し、150件/300秒への初回到達checkpointを補助指標にする。
-  既存3 seedでは150件にNone 2/3、ST 3/3が50Mまでに到達したが、
-  seed 1ではSTが遅く、一貫した速度差は未確認。200・210件は参考閾値。
+収集設定は専用テストSceneで `Milestone Millions=50`、`Trials Per Model=1`、
+`Fixed Duration=300秒`、`Base Trial Seed=1`、`Reseed Each Trial=on`、`Deterministic Inference=on`、
+`Write Pheromone Reports=on`、`Record None Route Maps=on`、`Evaluation Id=route_review_v1`。
+既存の `learning_curve_v1` の推論5試行・統計結果は保持する。
+現行None_v4とST成功経路v3の成功時分泌・蒸発率0.01・セル2mを揃えて使う。
+Noneの蓄積は記録専用で、エージェントへの観測・フェロモン報酬はゼロ。
+
+このマップ比較は探索的な挙動確認とする。最終蓄積から通路の違いは読めるが、
+混雑回避の成功やフェロモンが行動差を生んだ因果関係までは断定しない。
+個別軌跡の追加記録は必須とせず、効率や停滞原因を詳しく測る場合の追加案に残す。
+既存マップの一次確認例・収集計画・検証状況は[最終蓄積マップ比較](docs/experiments/small_2gate_route_map_visual_review_v1.md)、
+操作は[実験手順](EXPERIMENT_WORKFLOW.md)を参照。新しいNone/STの比較マップ収集は未実施。
+
+## 現在の結果・実装状況（2026-12-04）
+
+- **10 seedの暫定集計（2026-12-04）:** 共通10～50Mの9地点・900試行が揃い、
+  初期地点の完了分も含め229モデル・1145試行を検証した。ST seed 6～10の初期地点は進行中。
+  50Mの平均完了数はNone 217.94対ST 232.72（ST約6.8%多い）、
+  学習seed間SDは60.83対56.56。30Mで149.50対163.52、40Mで199.04対220.10。
+  5 seed時よりSTの後半の平均完了数が高い傾向が強まったが、一貫した学習速度改善や確実な優位性は未確認。
+  50MのAgent接触/完了のseed平均は1.246対1.012（ST約18.8%低い）。壁接触/完了は0.326対0.341。
+  同じ学習seed番号の7/10組でSTの50M完了数が多く、追加seed 6・8の差が大きい。
+  [10 seedの比較図](docs/images/small_2gate_learning_curve_v1_seeds_01_02_03_04_05_06_07_08_09_10.png)と
+  [詳細記録](docs/experiments/small_2gate_learning_efficiency_v1.md)を更新した。検定結果は下記。
+- **探索的有意差検定（2026-12-04）:** 各学習seedの5推論試行平均を1標本（各方式n=10）とした両側Welch検定。
+  搬送数は10～50Mの9地点全てで未補正から有意差なし。50Mはp=0.5806、
+  ST−Noneの95%CIは−40.42～+69.98件。50MのAgent接触/完了は未補正p=0.04155だが、
+  搬送9地点＋接触3種類の計12項目のHolm補正後p=0.49864で有意差なし。
+  同seed番号の対応検定による感度分析でも12項目補正後は全項目で有意差なし。
+  同等性の証明とはしない。再計算スクリプトは `analyze_learning_curve_significance.py`、
+  数値・方法・参照資料は[学習効率比較](docs/experiments/small_2gate_learning_efficiency_v1.md)に保存した。
+- **追加推論の進捗（2026-12-04確認）:** `learning_curve_v1` の完了マーカーとCSVで確認。
+  Noneはseed 1～10の全12地点が完了。ST成功経路はseed 1～5の全12地点と、seed 6～10の10～50Mが完了。
+  初回進捗確認時の残りはST seed 6～10の1/2/5M、15モデル・75試行だった。
+  後続の集計時点ではそのうち4モデルが追加完了し、初期地点の推論が進行中。
+  設定は `Curve Config Id=STseparated_successRoute_v3`、`Trainer Seeds=6,7,8,9,10`、
+  `Milestone Millions=1,2,5`、`Evaluation Id=learning_curve_v1`、図出力オフ等の従来条件を維持。
+  初回進捗確認時は合計225モデル・1125試行。その後の10 seed集計は上記を参照。
+  学習曲線runの蓄積マップPNGは出力されておらず、マップ比較用の収集は別作業として残る。
+- **5 seedの学習効率比較完了:** `None_v4` と `STseparated_successRoute_v3` の16Agent条件を、
+  同一PPO設定・trainer seed 1～5で50Mまで学習し、各runの途中ONNX 51個を保持した。
+  共通の1・2・5・10・15・20・25・30・35・40・45・50Mの120モデル×5 trial seedを評価した。
+  全600試行の設定一致と300秒正常終了を確認済み。
+  5 seed平均完了数は25MでNone 117.88対ST 133.28、35Mで178.56対180.84、
+  50Mで216.92対221.44。150件への初回観測到達はseed 1～5順に、
+  Noneが30M・>50M・35M・30M・30M、STが45M・25M・25M・40M・25M。
+  STは5/5 seedが到達したが、seed 1・4はNoneより遅く、一貫した学習効率改善は未確認。
+  50MのAgent接触/完了のseed平均はNone 1.120対ST 0.934で、5組すべてSTが低い。
+  報酬曲線の方式間比較は報酬設計差に注意が必要。
   通常STと成功経路STの最終モデル比較は蒸発率0.05同士で実施済みだが、
   今回の成功経路v3は蒸発率0.01で、通常STとの学習曲線比較は未実施。
-  計画と既存3 seedの閾値表は[学習効率比較](docs/experiments/small_2gate_learning_efficiency_v1.md)。
+  集計CSVは `results/learning_curve_analysis_v1_seeds_01_02_03_04_05/`。
+  追加seedの内訳は、10～20MではST seed 4の低値とNone seed 4の高値が主に平均差を縮めた。
+  seed 5は同じ地点ではSTが高い。35Mは追加2 seedともNoneが高いが、50Mは2 seedともSTが少し高い。
+  元3 seedにもST seed 1とNone seed 2の低成績runがあり、元3 seed一様の改善ではない。
+  [最終平均と各seedの比較図](docs/images/small_2gate_learning_curve_final_seed_panels_v1.png)を作成した。
+  詳細・図・seed別到達表は[学習効率比較](docs/experiments/small_2gate_learning_efficiency_v1.md)。
+- **初期地点の補完完了:** 再開後のNone seed 5の1/2/5Mも完了した。
+  5 seed平均完了数は1MでNone 7.88対ST 12.20、2Mで3.56対8.48、5Mで30.24対34.32。
+  初期地点を含めた図・最終比較表を更新済み。10～50Mの数値は前回と変わらない。
+- **追加seed 6～8の学習完了（2026-11-29確認）:** None/ST成功経路の6 run全てで
+  `training_status.json` の最終checkpointが50M以上であることを確認した。推論は12月2日の確認で9地点完了。
+  2026-11-30、Unity用checkpointフォルダが未作成でモデル選択に失敗することを確認。
+  `tr_learning_curve_seeds_06_08.txt` を指定して6 run×51個＝306 ONNXを
+  `Assets/Models/<run ID>/` へコピーし、全ファイルが元のONNXと一致することを確認した。
+  Unityのimport完了後にseed 6～8の推論を再Playできる状態。推論は本作業では開始していない。
+- **seed 9・10の学習・取り込み完了（2026-11-30確認）:** 両Config×2 seedの4 runとも
+  最終checkpointが50M以上、各51 ONNXがあることを確認した。
+  未作成だったUnity用runフォルダへ `tr_learning_curve_seeds_09_10.txt` を使って計204 ONNXをコピーし、
+  全ファイルの内容一致を確認。両Config・seed 1～10の全20フォルダに各51個、計1020個が揃っている。
+  Unityのimport完了後に追加seedを推論できる状態。推論は本作業では開始していない。
+  詳細は[学習効率比較](docs/experiments/small_2gate_learning_efficiency_v1.md)。
+- **ST推論の停止調査（2026-11-26）:** 初回確認時はST seed 1・15Mモデルの1試行目まで記録されていたが、
+  12:24には4試行目まで進行を確認した。最初の未完了CSVだけでは停止を断定できなかった。
+  Editorログ約74 MBにRobotの逐次ログが大量にあり、
+  調査時点でメモリ不足やC#例外は見つからなかった。原因は未確定。
+  学習曲線テストSceneのDebug Log・Debug Raysをオフにし、
+  `Write Pheromone Reports=off` なら終了時の図出力も省くよう変更した。
+  12:27:17に15Mの全5試行が完了し、25Mの開始を確認した。5試行目は実時間約300秒で
+  搬送完了1件だったため、Agentの行動停滞も疑われる。画面停止の原因と設定変更の効果は未確定。
+  詳細は[学習効率比較](docs/experiments/small_2gate_learning_efficiency_v1.md)。
 - **目視観察（未定量）:** STの推論では、空いている場所へ遠回りするように見えるAgentがいる。
   混雑を避けるための迂回か、目標への経路選択や迷走の結果かは分からない。
   フェロモンを判断に使った証拠ともまだ言えない。この挙動自体を研究上の観察対象とする。
+  2026-11-27に以前の保存マップをAIが一次確認し、大きな迂回や環状の蓄積跡の候補を整理した。
+  最新5 seedの学習曲線runのマップではない。詳細は[既存マップの定性レビュー](docs/experiments/small_2gate_route_map_visual_review_v1.md)。
 - **旧runの扱い:** `wh_small2Gate_none_v1_01` ～ `_03` は最終checkpointが
   5000万step以上だが、2026-11-19時点で推論CSVに完了試行はない。
   上記の学習効率比較は別runの `None_v4` と `STseparated_successRoute_v3` を使用した。
