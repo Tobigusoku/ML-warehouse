@@ -177,6 +177,33 @@ Prefab編集モードでは生成・削除ボタンは使えない。Prefab本�
 テストSceneで `Auto From Training Record` を使う場合、Play時のConfigは学習記録から選ばれる。
 編集時プレビューはGeneratorに現在指定されたConfigを使うため、テスト時と異なる可能性がある。
 
+### 固定障害物を置く（2026-12-06追加）
+
+`WarehouseEnvironmentPreset` の `Fixed Obstacles` に直方体の障害物を指定できる。
+各要素の `Enabled`、`Center XZ`（X=横、Y=奥行きZ）、`Size XZ`（幅）、`Height`（高さ）を設定する。
+高さは1m以上とし、位置と幅は倉庫のローカル座標で入力する。無効化した要素は生成しない。
+壁として観測・接触判定されるため、報酬・観測数・行動の変更は不要。
+任意の配置の到達性は自動保証しないので、変更後は棚やゲートが塞がっていないか確認する。
+
+用意済みの環境は `Assets/ExperimentConfigs/Experiments/Small_2Gate_12Shelves_GapClosure_v1.asset`。
+25×40m・12棚の棚4と棚5の間だけをオレンジ色の壁で閉鎖する。
+
+- 見た目の確認: Playを止めて `Warehouse > Preview > Gap Closure Warehouse`。
+  確認専用の別Sceneを開く。プレビューにはAgentや学習用Generatorを残さず、既存Sceneの設定は変更しない。
+  未保存のSceneに内容がある場合はUnityの保存画面が出る。確認後はプレビューSceneを閉じる。
+- 学習: 従来の `ml Training.unity` の各Env MLで `Use Experiment Config=on` とし、
+  `None_gapClosure_v1` または `STseparated_successRoute_gapClosure_v1` を選ぶ。
+  両Configは16Agent・衝突時停止1秒で、同じ障害物Presetを参照する。
+- 推論: 新しい学習runのモデルを従来どおり評価する。学習記録から新Configが選ばれ、同じ障害物が再生成される。
+- Player: 新Configはカタログに登録済み。今回のC#とAssetをPlayerに含めるには、学習開始前に再ビルドする。
+- 手動配置: `Use Experiment Config=off`、`Environment Preset` を空、`Preset=Custom` にして
+  Generatorの `Fixed Obstacles` を編集する。Preset指定中は生成時にPresetの値が再適用される。
+- 検証: `Warehouse > Checks > Fixed Obstacles`。既存ハッシュ互換・壁検知・再生成・棚への静的到達性を確認する。
+
+旧Presetの空配列/nullは従来の環境ハッシュを維持する。非空配列は無効な要素も含め、名前・有効状態・
+座標・寸法・高さをハッシュへ含める。既存Assetの上書きはせず、新しい条件には新しいPreset/Configを作る。
+新規学習を実行する際は、この文書の手順とAGENTS.mdのバックグラウンド実行・終了通知ルールに従う。
+
 ### Generatorの現在値から環境Presetを作る
 
 1. Scene内の `WarehouseGenerator` で `Use Experiment Config` をオフにし、手動の
@@ -653,6 +680,20 @@ NoneとSTの記録マップを比較する際は、分泌タイミングと蒸�
 
 ### 5-5. 最終蓄積マップのNone/ST比較（2026-12-04の方針）
 
+2026-12-10に、以下の設定を済ませた専用Sceneを追加した。
+
+- `Assets/Scenes/ml route review None.unity`: `None_v4` の学習seed 1・最終50M。
+- `Assets/Scenes/ml route review ST.unity`: `STseparated_successRoute_v3` の学習seed 1・最終50M。
+
+それぞれのSceneを単独で開いてPlayする。**Models配列の手動指定は不要**で、
+`WarehouseLearningCurveTestRunner` がConfig・学習seed・stepから自動選択する。
+初期設定は両方とも300秒×1回で、Noneの記録とフェロモン図出力をオンにしてある。
+初回出力の確認後、同ランナーの `Trainer Seeds` を1～10へ広げればよい。
+C#は変更していないため、このScene追加によるPlayer再ビルドは不要。
+ここでいう50Mは、既存の定量評価と同じ「50Mに最も近いcheckpoint」。学習終了時の最終保存モデルとは
+異なる場合がある。数値と経路を対応させるため、今回のSceneは50M評価地点で揃えている。
+
+既存の学習曲線テストSceneを使う場合は、以下の設定を適用する。
 進行中の推論を終えてPlayを停止してから、`ml learning curve test.unity` の
 `WarehouseLearningCurveTestRunner` を次の設定にする。
 
@@ -676,7 +717,11 @@ Skip Result Logging: off
 `Curve Config Id=None_v4` と `STseparated_successRoute_v3` を別バッチで実行する。
 まずseed 1の両モデルで48枚ずつの経路PNG/CSVと記録設定を確認し、同条件で全10 seedへ広げる。
 確認分のseed 1は自動スキップされる。全20モデルの推論は合計約100分＋画像出力時間。
-保存先は `results/<Config ID>/<run ID>/checkpoint_tests/route_review_v1/<model name>/`。
+新しい図付き結果の保存先は `results/<Config ID>/<run ID>/checkpoint_tests/route_review_v1/step_<step数>/`。
+例: ST seed 1は `step_049999967/`。Windowsのパス長制限を避けるため、2026-12-10に短縮した。
+旧 `<model name>/` に完了マーカーがある結果はそのまま再利用するため、両形式が混在することがある。
+フルのモデル名・run IDはJSON/CSVへ引き続き保存する。図なしの既存 `learning_curve_v1` の配置は維持する。
+画像保存に失敗した旧長名フォルダは削除しない。比較には完了マーカーのある結果を使う。
 既存の学習効率評価 `learning_curve_v1` は維持する。
 図の読み取り方と定性レビューの基準は[最終蓄積マップ比較](docs/experiments/small_2gate_route_map_visual_review_v1.md)を参照。
 モデルごとの自動/手動選択の記録は、それぞれの `test_experiment.json` を参照する。

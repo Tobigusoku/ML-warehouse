@@ -83,6 +83,10 @@ public class WarehouseGenerator : MonoBehaviour
     [Range(0f, 1f)]
     public float palletSpawnChance = 0.15f;
 
+    [Header("===== 固定障害物（倉庫ローカル座標） =====")]
+    [Tooltip("Environment Preset / Experiment Config使用時はPresetの配列が適用されます。手動設定はCustomで使用してください。")]
+    public WarehouseFixedObstacle[] fixedObstacles = new WarehouseFixedObstacle[0];
+
     // ===== 見た目の設定 =====
     [Header("===== マテリアル (未設定時は自動生成) =====")]
     public Material floorMaterial;
@@ -91,6 +95,7 @@ public class WarehouseGenerator : MonoBehaviour
     public Material crateMaterial;
     public Material palletMaterial;
     public Material pillarMaterial;
+    public Material fixedObstacleMaterial;
 
     // ===== 入口の設定 =====
     [Header("===== 入口設定 =====")]
@@ -165,6 +170,7 @@ public class WarehouseGenerator : MonoBehaviour
     private int generatedWidth;
     private int generatedDepth;
     private float generatedWallHeight;
+    public int GeneratedFixedObstacleCount { get; private set; }
 
     // 引っかかり防止用の共有PhysicMaterial
     private PhysicMaterial smoothPhysMat;
@@ -179,7 +185,8 @@ public class WarehouseGenerator : MonoBehaviour
     {
         if (!enabled || WarehouseExperimentRuntime.Failed) return;
         WarehouseExperimentRuntime.ApplyToEnvironment(this);
-        Generate();
+        try { Generate(); }
+        catch (System.Exception error) { WarehouseExperimentRuntime.Fail(error.Message); }
     }
 
     /// <summary>
@@ -297,6 +304,7 @@ public class WarehouseGenerator : MonoBehaviour
         // 荷物
         crateSpawnChance  = data.crateSpawnChance;
         palletSpawnChance = data.palletSpawnChance;
+        fixedObstacles = new WarehouseFixedObstacle[0];
 
         // 入口
         doorWidth   = data.doorWidth;
@@ -352,6 +360,7 @@ public class WarehouseGenerator : MonoBehaviour
         shelfPaired = source.shelfPaired;
         crateSpawnChance = source.crateSpawnChance;
         palletSpawnChance = source.palletSpawnChance;
+        fixedObstacles = WarehouseFixedObstacle.Copy(source.fixedObstacles);
         doorWidth = source.doorWidth;
         doorHeight = source.doorHeight;
         doorWest = source.doorWest;
@@ -417,9 +426,12 @@ public class WarehouseGenerator : MonoBehaviour
         if (preset != WarehousePreset.Custom)
             ApplyPreset(preset);
 
+        ValidateFixedObstacles();
+
         // 既存の倉庫を確実に破棄 (名前検索で漏れなく)
         CleanupExistingWarehouse();
         generatedShelves.Clear();
+        GeneratedFixedObstacleCount = 0;
 
         // シード設定
         if (seed != 0)
@@ -447,12 +459,13 @@ public class WarehouseGenerator : MonoBehaviour
         GenerateEntrancePlatforms();
         GeneratePillars();
         GenerateShelves();
+        GenerateFixedObstacles();
         GenerateScatteredPallets();
 
         generatedWidth = warehouseWidth;
         generatedDepth = warehouseDepth;
         generatedWallHeight = wallHeight;
-        Debug.Log($"[WarehouseGenerator] 倉庫生成完了: {warehouseWidth}x{warehouseDepth}m, 棚 {generatedShelves.Count}, ゲート {GateCount}");
+        Debug.Log($"[WarehouseGenerator] 倉庫生成完了: {warehouseWidth}x{warehouseDepth}m, 棚 {generatedShelves.Count}, ゲート {GateCount}, 固定障害物 {GeneratedFixedObstacleCount}");
         isGenerated = true;
     }
 
@@ -796,7 +809,7 @@ public class WarehouseGenerator : MonoBehaviour
         if (col != null && smoothPhysMat != null) col.material = smoothPhysMat;
     }
 
-    void CreateWall(string name, Vector3 pos, Vector3 scale)
+    GameObject CreateWall(string name, Vector3 pos, Vector3 scale)
     {
         var wall = GameObject.CreatePrimitive(PrimitiveType.Cube);
         wall.name = name;
@@ -808,6 +821,50 @@ public class WarehouseGenerator : MonoBehaviour
         // 引っかかり防止
         var col = wall.GetComponent<Collider>();
         if (col != null && smoothPhysMat != null) col.material = smoothPhysMat;
+        return wall;
+    }
+
+    public void ValidateFixedObstacles()
+    {
+        if (fixedObstacles == null) return;
+        for (int i = 0; i < fixedObstacles.Length; i++)
+        {
+            var item = fixedObstacles[i];
+            if (item == null)
+                throw new System.InvalidOperationException($"Fixed obstacle {i + 1} is empty.");
+            if (!item.enabled) continue;
+            if (!IsFinite(item.centerXZ.x) || !IsFinite(item.centerXZ.y) ||
+                !IsFinite(item.sizeXZ.x) || !IsFinite(item.sizeXZ.y) || !IsFinite(item.height) ||
+                item.sizeXZ.x <= 0f || item.sizeXZ.y <= 0f || item.height < 1f)
+                throw new System.InvalidOperationException($"Fixed obstacle {i + 1} needs finite coordinates, positive size and height >= 1m.");
+            Vector2 half = item.sizeXZ * 0.5f;
+            if (item.centerXZ.x - half.x < 0f || item.centerXZ.y - half.y < 0f ||
+                item.centerXZ.x + half.x > warehouseWidth || item.centerXZ.y + half.y > warehouseDepth)
+                throw new System.InvalidOperationException($"Fixed obstacle {i + 1} extends outside the warehouse.");
+        }
+    }
+
+    static bool IsFinite(float value) => !float.IsNaN(value) && !float.IsInfinity(value);
+
+    void GenerateFixedObstacles()
+    {
+        if (fixedObstacles == null) return;
+        Transform parent = null;
+        for (int i = 0; i < fixedObstacles.Length; i++)
+        {
+            var item = fixedObstacles[i];
+            if (!item.enabled) continue;
+            if (parent == null) parent = CreateChild("FixedObstacles", warehouseParent);
+            if (fixedObstacleMaterial == null)
+                fixedObstacleMaterial = MakeMat(new Color(0.85f, 0.42f, 0.12f));
+            // Both ray observations and contact accounting classify walls by this prefix.
+            GameObject obstacle = CreateWall($"Wall_Fixed_{i + 1:00}_{item.label}",
+                new Vector3(item.centerXZ.x, item.height * 0.5f, item.centerXZ.y),
+                new Vector3(item.sizeXZ.x, item.height, item.sizeXZ.y));
+            obstacle.transform.SetParent(parent, false);
+            obstacle.GetComponent<Renderer>().sharedMaterial = fixedObstacleMaterial;
+            GeneratedFixedObstacleCount++;
+        }
     }
 
     // ==========================================
@@ -1425,6 +1482,7 @@ public class WarehouseGeneratorEditor : UnityEditor.Editor
         preset.shelfPaired = generator.shelfPaired;
         preset.crateSpawnChance = generator.crateSpawnChance;
         preset.palletSpawnChance = generator.palletSpawnChance;
+        preset.fixedObstacles = WarehouseFixedObstacle.Copy(generator.fixedObstacles);
         preset.doorWidth = generator.doorWidth;
         preset.doorHeight = generator.doorHeight;
         preset.doorWest = generator.doorWest;

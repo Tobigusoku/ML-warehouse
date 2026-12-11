@@ -158,8 +158,19 @@ public class WarehouseLearningCurveTestRunner : WarehouseModelTestRunner
 
     protected override string GetResultDirectory(string modelName, string trainingProvenancePath)
     {
-        return Path.Combine(Path.GetDirectoryName(trainingProvenancePath),
-                            "checkpoint_tests", evaluationId, modelName);
+        string evaluationDirectory = Path.Combine(Path.GetDirectoryName(trainingProvenancePath),
+                                                 "checkpoint_tests", evaluationId);
+        string legacy = Path.Combine(evaluationDirectory, modelName);
+        Match checkpoint = Regex.Match(modelName, "_step_([0-9]+)$");
+        if (!checkpoint.Success) return legacy;
+        string compact = Path.Combine(evaluationDirectory, "step_" + checkpoint.Groups[1].Value);
+
+        // Reuse completed historical evaluations unchanged. The JSON and CSV keep
+        // the full model/run identities, so new image reports need not repeat the
+        // run ID in the directory name (which exceeded Windows MAX_PATH).
+        if (File.Exists(Path.Combine(legacy, "completed_checkpoint.json"))) return legacy;
+        if (writePheromoneReports || Directory.Exists(compact)) return compact;
+        return legacy;
     }
 
     protected override bool TrySkipCompletedModel(NNModel model, string provenancePath,
@@ -178,10 +189,12 @@ public class WarehouseLearningCurveTestRunner : WarehouseModelTestRunner
                 {
                     string backupRoot = Path.Combine(Path.GetDirectoryName(resultDir), "_incomplete");
                     Directory.CreateDirectory(backupRoot);
-                    string timestamp = DateTime.UtcNow.ToString("yyyyMMddTHHmmssfffZ");
-                    string backup = Path.Combine(backupRoot, model.name + "_" + timestamp);
-                    if (Directory.Exists(backup))
-                        backup += "_2";
+                    string backup;
+                    do
+                    {
+                        backup = Path.Combine(backupRoot, Path.GetFileName(resultDir) + "_" +
+                            Guid.NewGuid().ToString("N").Substring(0, 8));
+                    } while (Directory.Exists(backup));
                     Directory.Move(resultDir, backup);
                     Debug.LogWarning($"[LearningCurveTest] Saved incomplete result to {backup}; retrying {model.name} from trial 1.");
                 }

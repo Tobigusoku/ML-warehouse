@@ -78,6 +78,8 @@ public class WarehouseEnvironmentInstanceRecord
     public bool addShelfCollider;
     public string shelfColliderLayer;
     public string shelfColliderTag;
+    public int generatedFixedObstacleCount;
+    public WarehouseFixedObstacle[] fixedObstacles;
 }
 
 /// <summary>
@@ -321,7 +323,29 @@ public static class WarehouseExperimentRuntime
 
     public static string GetEnvironmentPresetContentHash(WarehouseEnvironmentPreset preset)
     {
+        // Optional extension of the v5 format: preserve every old empty-layout hash.
+        // A nonempty array is serialized fully below; array.ToString loses all geometry.
+        if (preset != null && (preset.fixedObstacles == null || preset.fixedObstacles.Length == 0))
+            return GetPublicFieldContentHash(preset, nameof(WarehouseEnvironmentPreset.fixedObstacles));
         return GetPublicFieldContentHash(preset);
+    }
+
+    static string FixedObstacleContent(WarehouseFixedObstacle[] obstacles)
+    {
+        var content = new StringBuilder();
+        foreach (var item in obstacles)
+        {
+            if (item == null) { content.Append("<null>;"); continue; }
+            string label = item.label ?? string.Empty;
+            content.Append(label.Length).Append(':').Append(label).Append(':')
+                .Append(item.enabled ? '1' : '0').Append(':')
+                .Append(item.centerXZ.x.ToString("R", CultureInfo.InvariantCulture)).Append(':')
+                .Append(item.centerXZ.y.ToString("R", CultureInfo.InvariantCulture)).Append(':')
+                .Append(item.sizeXZ.x.ToString("R", CultureInfo.InvariantCulture)).Append(':')
+                .Append(item.sizeXZ.y.ToString("R", CultureInfo.InvariantCulture)).Append(':')
+                .Append(item.height.ToString("R", CultureInfo.InvariantCulture)).Append(';');
+        }
+        return content.ToString();
     }
 
     static string GetPublicFieldContentHash(object target, params string[] excludedFields)
@@ -338,7 +362,8 @@ public static class WarehouseExperimentRuntime
             // content are recorded separately in the provenance JSON.
             if (typeof(UnityEngine.Object).IsAssignableFrom(field.FieldType)) continue;
             object value = field.GetValue(target);
-            string valueText = value is IFormattable formattable
+            string valueText = value is WarehouseFixedObstacle[] obstacles ? FixedObstacleContent(obstacles) :
+                value is IFormattable formattable
                 ? formattable.ToString(null, CultureInfo.InvariantCulture)
                 : value?.ToString() ?? "<null>";
             content.Append(field.Name).Append(':').Append(valueText.Length).Append(':').Append(valueText).Append('\n');
@@ -556,7 +581,9 @@ public static class WarehouseExperimentRuntime
                 gateCount = g.GateCount,
                 addShelfCollider = g.addShelfCollider,
                 shelfColliderLayer = g.shelfColliderLayer,
-                shelfColliderTag = g.shelfColliderTag
+                shelfColliderTag = g.shelfColliderTag,
+                generatedFixedObstacleCount = g.GeneratedFixedObstacleCount,
+                fixedObstacles = WarehouseFixedObstacle.Copy(g.fixedObstacles)
             });
         }
         records.Sort((a, b) => string.CompareOrdinal(a.environmentPath, b.environmentPath));
@@ -618,6 +645,7 @@ public static class WarehouseExperimentRuntime
         }
 
         g.environmentPreset = null;
+        g.fixedObstacles = new WarehouseFixedObstacle[0];
         g.preset = c.warehousePreset;
         g.warehouseWidth = c.warehouseWidth;
         g.warehouseDepth = c.warehouseDepth;

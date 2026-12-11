@@ -290,9 +290,20 @@ public class WarehousePheromoneFinalReport : MonoBehaviour
             }
         }
 
-        tex.Apply();
-        File.WriteAllBytes(path, tex.EncodeToPNG());
-        UnityEngine.Object.Destroy(tex);
+        try
+        {
+            tex.Apply();
+            File.WriteAllBytes(path, tex.EncodeToPNG());
+        }
+        finally
+        {
+#if UNITY_EDITOR
+            if (!Application.isPlaying) UnityEngine.Object.DestroyImmediate(tex);
+            else UnityEngine.Object.Destroy(tex);
+#else
+            UnityEngine.Object.Destroy(tex);
+#endif
+        }
     }
 
     static Color HeatColor(float t)

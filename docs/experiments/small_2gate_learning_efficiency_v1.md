@@ -634,3 +634,51 @@ Agent接触/完了だけは未補正p<0.05だが、今回の12項目補正では
 保存先は10 seedの集計フォルダ内の `significance_tests.csv`（検定結果・CI・対応検定）、
 `significance_samples.csv`（検定に使った学習seed別値）、`significance_method.json`、
 `significance_report.md`。再計算は `python analyze_learning_curve_significance.py`。
+
+## 2026-12-04: 初期地点の補完終了・10 seed全地点の確定集計
+
+ユーザーの推論終了報告を受け、`learning_curve_v1` を再確認した。
+両Configとも学習seed 1～10、1・2・5・10・15・20・25・30・35・40・45・50Mの
+全12地点が完了した。計240モデル×推論seed 1～5＝1,200試行。
+`analyze_learning_curve.py --trainer-seeds 1,2,3,4,5,6,7,8,9,10` で
+完了マーカー・学習/評価Config・モデル名・16Agent・単一環境・推論seed・決定論的推論・
+300秒正常終了を検証した。生データは従来と同じ
+`results/<Config ID>/wh_small2Gate_curve_<Config ID>_<01..10>/checkpoint_tests/learning_curve_v1/`。
+
+### 今回揃った初期地点
+
+各モデルの5推論試行平均を学習seed間で等重み集計。±は10学習seed間の標本SD。
+
+| step目標 | None 件/300秒 | ST成功経路 件/300秒 | ST − None |
+| ---: | ---: | ---: | ---: |
+| 1M | 8.06 ± 12.06 | 9.30 ± 9.70 | +1.24 |
+| 2M | 12.78 ± 22.55 | 10.12 ± 4.96 | −2.66 |
+| 5M | 31.30 ± 28.21 | 28.62 ± 13.53 | −2.68 |
+
+初期地点で一貫したSTの改善は観察されない。10～50Mの平均・接触集計は既存結果と同じで、
+50MはNone 217.94対ST 232.72件。初期地点も含む平均曲線・seed別集計CSVを更新した。
+`analyze_learning_curve_significance.py` も再実行し、従来の12項目の検定値が変わらないことを確認した。
+初期3地点は記述的集計を追加したもので、従来の12項目の検定対象には追加していない。
+補正後の有意差なしという既存の結論は変わらない。
+
+集計先は `results/learning_curve_analysis_v1_seeds_01_02_03_04_05_06_07_08_09_10/`。
+[全12地点の比較図](../images/small_2gate_learning_curve_v1_seeds_01_02_03_04_05_06_07_08_09_10.png)を更新した。
+None/ST各runにある評価IDは `learning_curve_v1` のみで、計画中の `route_review_v1` の収集結果は未作成。
+今回、学習・Unity推論・Config変更は行っていない。
+
+### 次の環境案（検討中・未実装）
+
+ユーザーは指導教員との相談を受け、既存マップ比較を維持しながら、提案手法が効果を発揮する
+環境・問題設定も探したいと報告した。障害物で迂回を必要にしつつ詰まりすぎない構成を検討する。
+棚の途中の抜け道を1か所だけ閉じ、ほかの横断路・外周・ゲート周辺を残す案は候補であり、
+実際の通行可能性・棚への接近可能性・Agent寸法との余裕は未検証。
+
+過密なら16体から8体などへ減らす方を先に検討する。これは提案値で、実装・採用は未決定。
+衝突時停止は現行Configでは1秒。コードの `agentContactStopSeconds=0` は停止を省くだけでなく、
+`OnCollisionStay` と `OnActionReceived` で接触押し込み中の `penaltyAgentStay` を有効にするため、
+同じ報酬のまま停止時間だけ変える実験にはならない。変更する場合は別条件として設計する。
+全棚・ゲートへの到達性と、同一タスクの成功経路を繰り返し利用できるかを確認してから学習条件を決める。
+
+AGENTS.mdに従い `agy -p ... --output-format text` による設計レビューを試みたが、
+現在のシェルで `agy` が解決できず起動できなかった。Antigravityのレビュー結果は未取得。
+報酬・観測・行動・主要学習設定の変更は行っていない。
