@@ -81,6 +81,8 @@ public class WarehouseModelTestRunner : MonoBehaviour
     public bool runOnPlay = true;
     public bool stopPlayModeWhenFinished = true;
     public bool deterministicInference = true;
+    [Tooltip("For this test batch, replace only pheromone observations with zeros. Deposition and map export still run.")]
+    public bool maskPheromoneObservations;
     [Tooltip("Run inference without writing CSV, JSON, or pheromone reports. Existing results are left untouched.")]
     public bool skipResultLogging = false;
 
@@ -94,6 +96,7 @@ public class WarehouseModelTestRunner : MonoBehaviour
     private WarehouseExperimentConfig selectedConfig;
     private WarehouseExperimentProvenance batchTrainingProvenance;
     private string batchTrainingProvenancePath;
+    protected bool PheromoneObservationsMasked { get; private set; }
 
     [Serializable]
     private struct TrialResult
@@ -155,6 +158,7 @@ public class WarehouseModelTestRunner : MonoBehaviour
         public bool reseedEachTrial;
         public int baseTrialSeed;
         public bool deterministicInference;
+        public bool pheromoneObservationsMasked;
         public int environmentInstanceCount;
         public int effectiveAgentCount;
         public bool recordNoneRouteMaps;
@@ -306,37 +310,52 @@ public class WarehouseModelTestRunner : MonoBehaviour
             yield return null;
         }
         agents = manager.robotAgents.ToArray();
-
-        foreach (NNModel model in models)
+        WarehousePheromone phero = GetComponentInChildren<WarehousePheromone>(true);
+        PheromoneObservationsMasked = maskPheromoneObservations;
+        if (PheromoneObservationsMasked && phero == null)
         {
-            if (model == null) continue;
-
-            if (!TryValidateModelConfig(model, out WarehouseExperimentProvenance provenance,
-                                        out string provenancePath, out string reason))
-            {
-                running = false;
-                WarehouseExperimentRuntime.Fail($"Test batch stopped before {model.name}: {reason}");
-                yield break;
-            }
-
-            if (!TrySkipCompletedModel(model, provenancePath, out bool skip, out reason))
-            {
-                running = false;
-                WarehouseExperimentRuntime.Fail($"Test batch stopped before {model.name}: {reason}");
-                yield break;
-            }
-            if (skip) continue;
-
-            yield return RunModelTrials(model, provenance, provenancePath);
-            if (!TryRecordCompletedModel(model, provenancePath, out reason))
-            {
-                running = false;
-                WarehouseExperimentRuntime.Fail($"Test batch stopped after {model.name}: {reason}");
-                yield break;
-            }
+            running = false;
+            WarehouseExperimentRuntime.Fail("Cannot mask pheromone observations: WarehousePheromone was not found under the test runner.");
+            yield break;
         }
 
-        running = false;
+        try
+        {
+            if (phero != null)
+                phero.TestObservationsMasked = PheromoneObservationsMasked;
+            foreach (NNModel model in models)
+            {
+                if (model == null) continue;
+
+                if (!TryValidateModelConfig(model, out WarehouseExperimentProvenance provenance,
+                                            out string provenancePath, out string reason))
+                {
+                    WarehouseExperimentRuntime.Fail($"Test batch stopped before {model.name}: {reason}");
+                    yield break;
+                }
+
+                if (!TrySkipCompletedModel(model, provenancePath, out bool skip, out reason))
+                {
+                    WarehouseExperimentRuntime.Fail($"Test batch stopped before {model.name}: {reason}");
+                    yield break;
+                }
+                if (skip) continue;
+
+                yield return RunModelTrials(model, provenance, provenancePath, phero);
+                if (!TryRecordCompletedModel(model, provenancePath, out reason))
+                {
+                    WarehouseExperimentRuntime.Fail($"Test batch stopped after {model.name}: {reason}");
+                    yield break;
+                }
+            }
+        }
+        finally
+        {
+            if (phero != null)
+                phero.TestObservationsMasked = false;
+            running = false;
+        }
+
         Debug.Log(skipResultLogging
             ? "[ModelTestRunner] All eligible model tests finished. Result logging was skipped."
             : "[ModelTestRunner] All eligible model tests finished. CSV and enabled reports have been saved.");
@@ -428,10 +447,9 @@ public class WarehouseModelTestRunner : MonoBehaviour
     }
 
     IEnumerator RunModelTrials(NNModel model, WarehouseExperimentProvenance trainingProvenance,
-                               string trainingProvenancePath)
+                               string trainingProvenancePath, WarehousePheromone phero)
     {
         ApplyModel(model);
-        WarehousePheromone phero = GetComponentInChildren<WarehousePheromone>(true);
         if (phero != null)
             phero.ConfigureRecordingWithoutFeedback(RecordNoneRouteMapsEnabled);
         bool writeResults = !skipResultLogging;
@@ -442,7 +460,7 @@ public class WarehouseModelTestRunner : MonoBehaviour
         if (writeResults)
         {
             Directory.CreateDirectory(resultDir);
-            WriteTestProvenance(resultDir, model, trainingProvenance, trainingProvenancePath);
+            WriteTestProvenance(resultDir, model, trainingProvenance, trainingProvenancePath, phero);
             File.WriteAllText(Path.Combine(resultDir, "logTest.csv"), BuildTrialCsv(trialResults), Encoding.UTF8);
             File.WriteAllText(Path.Combine(resultDir, "logTest_summary.csv"), BuildSummaryCsv(trialResults), Encoding.UTF8);
 
@@ -455,7 +473,8 @@ public class WarehouseModelTestRunner : MonoBehaviour
         }
 
         Debug.Log($"[ModelTestRunner] Starting {model.name}: trials={trialsPerModel}, " +
-                  $"stopCondition={stopCondition}, reseedEachTrial={reseedEachTrial}, baseTrialSeed={baseTrialSeed}");
+                  $"stopCondition={stopCondition}, reseedEachTrial={reseedEachTrial}, baseTrialSeed={baseTrialSeed}, " +
+                  $"pheromoneObservationsMasked={PheromoneObservationsMasked}");
 
         for (int trialIndex = 0; trialIndex < trialsPerModel; trialIndex++)
         {
@@ -605,15 +624,21 @@ public class WarehouseModelTestRunner : MonoBehaviour
 
     protected virtual string GetResultDirectory(string modelName, string trainingProvenancePath)
     {
+        string resultDir;
         if (!string.IsNullOrEmpty(trainingProvenancePath))
-            return Path.GetDirectoryName(trainingProvenancePath);
-
-        string root = GetResultsRoot();
-        string legacy = Path.Combine(root, modelName);
-        if (Directory.Exists(legacy)) return legacy;
-        return selectedConfig != null && WarehouseExperimentRuntime.IsSafeResultsGroup(selectedConfig.configId)
-            ? Path.Combine(root, selectedConfig.configId, modelName)
-            : legacy;
+        {
+            resultDir = Path.GetDirectoryName(trainingProvenancePath);
+        }
+        else
+        {
+            string root = GetResultsRoot();
+            string legacy = Path.Combine(root, modelName);
+            resultDir = !Directory.Exists(legacy) && selectedConfig != null &&
+                        WarehouseExperimentRuntime.IsSafeResultsGroup(selectedConfig.configId)
+                ? Path.Combine(root, selectedConfig.configId, modelName)
+                : legacy;
+        }
+        return PheromoneObservationsMasked ? Path.Combine(resultDir, "read_off") : resultDir;
     }
 
     protected virtual bool TryFindTrainingProvenancePath(string modelName, out string path, out string reason)
@@ -981,10 +1006,9 @@ public class WarehouseModelTestRunner : MonoBehaviour
     }
 
     void WriteTestProvenance(string resultDir, NNModel model, WarehouseExperimentProvenance training,
-                             string trainingPath)
+                             string trainingPath, WarehousePheromone phero)
     {
         bool matchesTraining = HasSameConfig(selectedConfig, training, out string comparison);
-        WarehousePheromone phero = GetComponentInChildren<WarehousePheromone>(true);
         var record = new ModelTestProvenance
         {
             modelName = model != null ? model.name : string.Empty,
@@ -1021,6 +1045,7 @@ public class WarehouseModelTestRunner : MonoBehaviour
             reseedEachTrial = reseedEachTrial,
             baseTrialSeed = baseTrialSeed,
             deterministicInference = deterministicInference,
+            pheromoneObservationsMasked = PheromoneObservationsMasked,
             environmentInstanceCount = WarehouseExperimentRuntime.EnvironmentInstanceCount,
             effectiveAgentCount = agents.Length,
             recordNoneRouteMaps = phero != null && phero.IsRecordingOnly,

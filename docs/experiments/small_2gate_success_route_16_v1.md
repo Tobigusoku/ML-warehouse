@@ -63,3 +63,17 @@
 次に判断時のフェロモン観測値、マップの非ゼロ率、棚付近の接触・停滞位置を確認する。
 3×3から5×5観測への変更を試す場合は、同じPreset・報酬・seed集合で
 観測範囲だけを変え、新しいONNXを学習する。
+
+## 2026-12-14 学習seed 4～7の追加
+
+蒸発率0.05の毎ステップ・完了時蓄積を各7学習seedに揃えるため、既存Configのまま各4本を追加した。
+`tr_deposit_timing_seeds_04_07.txt` で学習seed 4～7、50M step、`num_envs=2` を設定した。
+22:25 JSTにバックグラウンド起動し、1本目の毎ステップseed 4で `Small_2Gate_12Shelves` と学習時Configを確認した。
+進捗ログは `results/deposit_timing_04_07_job/training.log`。追加分の推論と集計は学習完了後に行う。
+
+## 2026-12-16 seed 4～7の学習完了確認とseed 8～10の開始
+
+seed 4～7は12月15日20:33 JSTに全8本完了。いずれも50M stepに到達し、Unity用ONNXがある。
+12月16日16:22 JSTに同じConfigと学習設定でseed 8～10を各方式3本、計6本開始した。
+最初の毎ステップseed 8で小倉庫の適用とUnityプロセス2つの接続を確認した。
+バッチ設定は `tr_deposit_timing_seeds_08_10.txt`。進捗は `results/deposit_timing_08_10_job/training.log`。

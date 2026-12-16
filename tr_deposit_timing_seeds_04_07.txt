@@ -1,0 +1,18 @@
+# Extend the small-warehouse evaporation-0.05 comparison from 3 to 7 trainer seeds per method.
+experiment_ids=STseparated_v6,STseparated_successRoute_v2
+runs=4
+trainer_seeds=4,5,6,7
+prefix=wh_middle2Gate_
+digits=2
+number_separator=_
+
+config=warehouse_training.yaml
+env=App/ML-warehouse.exe
+results=results
+models=Assets/Models
+behavior=WarehouseRobot
+
+no_graphics=true
+force=false
+mlagents=mlagents-learn
+extra_args=--num-envs=2

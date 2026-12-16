@@ -136,6 +136,7 @@ public class WarehousePheromone : MonoBehaviour
     private int tickCount = 0;
     private bool initialized = false;
     private bool recordWithoutFeedback;
+    internal bool TestObservationsMasked { private get; set; }
 
     // None keeps its original observation/reward gates. Only storage and deposition
     // use the recording layout; this is enabled by the inference runner, not Config.
@@ -529,7 +530,7 @@ public class WarehousePheromone : MonoBehaviour
                                 Transform observer = null)
     {
         int observationSize = PheromoneObservationSize;
-        if (!usePheromone || pheromoneMode == WarehousePheromoneMode.None)
+        if (TestObservationsMasked || !usePheromone || pheromoneMode == WarehousePheromoneMode.None)
             return new float[observationSize];
         EnsureInitialized();
         float[] observations = new float[observationSize];

@@ -595,6 +595,10 @@ ConfigとEnvironment Presetの内容ハッシュを照合する。
   通常テストでは図出力に合わせて有効になる。学習曲線テストでは
   `Write Pheromone Reports=on` も必要。`Skip Result Logging=on` なら蓄積しない。
 - `Deterministic Inference`: 比較実験ではオンを推奨。
+- `Mask Pheromone Observations`: オンにすると推論中のフェロモン観測を同じ次元数のゼロで置き換える。
+  通常の読み取りはチェックを外す。蓄積・蒸発と、出力設定に従った経路図の保存は継続する。
+  設定はバッチ開始時に固定され、`test_experiment.json` の `pheromoneObservationsMasked` に残る。
+  通常テストの読み取りオフ結果はrunフォルダ内の `read_off/` に保存される。
 - `Stop Play Mode When Finished`: オンにすると全モデル完了時にPlay Modeを自動停止する。
 
 自動方式では、`WarehouseGenerator` の `Experiment Config` をテストのために手で設定しない。
@@ -678,20 +682,17 @@ NoneとSTの記録マップを比較する際は、分泌タイミングと蒸�
 通常テストで既存runを再推論する場合は、上記のとおり既存結果の退避が必要。
 未移行の旧runのモデル別テスト結果は従来の `results/<model-name>/` に保存される。
 
-### 5-5. 最終蓄積マップのNone/ST比較（2026-12-04の方針）
+### 5-5. 中央付近の3モデルずつで最終蓄積マップを比較
 
-2026-12-10に、以下の設定を済ませた専用Sceneを追加した。
+既存の5試行平均搬送数で、各方式の中央値に近い50M評価モデルを3本ずつ選んだ。
+専用Sceneを1つずつ開いてPlayする。
 
-- `Assets/Scenes/ml route review None.unity`: `None_v4` の学習seed 1・最終50M。
-- `Assets/Scenes/ml route review ST.unity`: `STseparated_successRoute_v3` の学習seed 1・最終50M。
+- `Assets/Scenes/ml route review None.unity` で `None_v4` の学習seed 8・9・6を実行する。
+- `Assets/Scenes/ml route review ST.unity` で `STseparated_successRoute_v3` の学習seed 4・8・5を実行する。
 
-それぞれのSceneを単独で開いてPlayする。**Models配列の手動指定は不要**で、
-`WarehouseLearningCurveTestRunner` がConfig・学習seed・stepから自動選択する。
-初期設定は両方とも300秒×1回で、Noneの記録とフェロモン図出力をオンにしてある。
-初回出力の確認後、同ランナーの `Trainer Seeds` を1～10へ広げればよい。
-C#は変更していないため、このScene追加によるPlayer再ビルドは不要。
-ここでいう50Mは、既存の定量評価と同じ「50Mに最も近いcheckpoint」。学習終了時の最終保存モデルとは
-異なる場合がある。数値と経路を対応させるため、今回のSceneは50M評価地点で揃えている。
+`WarehouseLearningCurveTestRunner` がConfig・学習seedから50Mに最も近いcheckpointを選び、
+学習時のConfigで実行する。各モデルを共通の推論seed 1・2・3で300秒ずつ評価し、
+方式ごとの3モデルが完了するとPlayを自動停止する。Unity EditorからPlayするだけで実行できる。
 
 既存の学習曲線テストSceneを使う場合は、以下の設定を適用する。
 進行中の推論を終えてPlayを停止してから、`ml learning curve test.unity` の
@@ -699,15 +700,15 @@ C#は変更していないため、このScene追加によるPlayer再ビルド�
 
 ```text
 Milestone Millions: 50
-Trainer Seeds: 1（出力確認後に1,2,3,4,5,6,7,8,9,10へ広げる）
-Trials Per Model: 1
+Trainer Seeds: Noneは8,9,6 / STは4,8,5
+Trials Per Model: 3
 Stop Condition: Fixed Duration
 Duration Seconds Per Trial: 300
 Safety Timeout Seconds Per Trial: 900
 Reseed Each Trial: on
 Base Trial Seed: 1
 Deterministic Inference: on
-Evaluation Id: route_review_v1
+Evaluation Id: route_mid3_v1
 Skip Completed Checkpoints: on
 Write Pheromone Reports: on
 Record None Route Maps: on
@@ -715,16 +716,26 @@ Skip Result Logging: off
 ```
 
 `Curve Config Id=None_v4` と `STseparated_successRoute_v3` を別バッチで実行する。
-まずseed 1の両モデルで48枚ずつの経路PNG/CSVと記録設定を確認し、同条件で全10 seedへ広げる。
-確認分のseed 1は自動スキップされる。全20モデルの推論は合計約100分＋画像出力時間。
-新しい図付き結果の保存先は `results/<Config ID>/<run ID>/checkpoint_tests/route_review_v1/step_<step数>/`。
-例: ST seed 1は `step_049999967/`。Windowsのパス長制限を避けるため、2026-12-10に短縮した。
-旧 `<model name>/` に完了マーカーがある結果はそのまま再利用するため、両形式が混在することがある。
-フルのモデル名・run IDはJSON/CSVへ引き続き保存する。図なしの既存 `learning_curve_v1` の配置は維持する。
-画像保存に失敗した旧長名フォルダは削除しない。比較には完了マーカーのある結果を使う。
-既存の学習効率評価 `learning_curve_v1` は維持する。
+両方式で計18試行。等速ならシミュレーション約90分に画像出力時間が加わる。
+保存先は `results/<Config ID>/<run ID>/checkpoint_tests/route_mid3_v1/step_<step数>/`。
+各試行の経路図は `pheromone_trials/trial_01/` ～ `trial_03/` に保存される。
+比較には完了マーカーのあるモデルの結果を使う。既存のseed 1試行は `route_review_v1` にある。
 図の読み取り方と定性レビューの基準は[最終蓄積マップ比較](docs/experiments/small_2gate_route_map_visual_review_v1.md)を参照。
 モデルごとの自動/手動選択の記録は、それぞれの `test_experiment.json` を参照する。
+
+### 5-6. 同じ学習済みモデルでフェロモンの読み取りを比較
+
+Config・モデル・試行seedを揃え、`Mask Pheromone Observations` のチェックを変えて推論する。
+既存ST 3モデルの場合は `ml route review ST.unity` の50M、学習seed 4・8・5、各300秒×3試行を使う。
+蓄積マップを両条件で比較するときは `Write Pheromone Reports` を両方オンにする。
+
+| 読み取り | Mask Pheromone Observations | Evaluation Idの例 |
+| --- | --- | --- |
+| オン | オフ | `read_on_v1` |
+| オフ | オン | `read_off_v1` |
+
+学習曲線ランナーでは、条件ごとに別の `Evaluation Id` を指定する。
+完了マーカーも切替を記録するため、同じIDで異なる設定の完了結果があれば停止する。
 
 ## 6. 比較実験で固定するもの
 
