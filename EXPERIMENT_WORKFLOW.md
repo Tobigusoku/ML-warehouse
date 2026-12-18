@@ -737,6 +737,20 @@ Config・モデル・試行seedを揃え、`Mask Pheromone Observations` のチ�
 学習曲線ランナーでは、条件ごとに別の `Evaluation Id` を指定する。
 完了マーカーも切替を記録するため、同じIDで異なる設定の完了結果があれば停止する。
 
+### 5-7. バッチ推論の終了をDiscordに通知する
+
+`UnityProject` を用意した自動評価ジョブは、Unityを直接起動する代わりに `run_inference.py` から起動する。
+第1引数にジョブのフォルダ、第2引数に評価ジョブの `-executeMethod` を指定する。
+通知に必要な `requests` と `python-dotenv` が入っている既存のAnaconda `base` 環境を使う。
+
+```powershell
+conda run -n base --no-capture-output python -u run_inference.py results/next_inference_job NextInferenceJob.Run
+```
+
+ジョブが全試行の確認後に `completed.txt` を更新してUnityが正常終了すると「推論完了」を通知する。
+実行途中で終了した場合は「推論中断」を通知する。ログとマーカーはジョブのフォルダに保存する。
+通知には学習と同じ `rl-discord-bot/.env` の `RL_DISCORD_WEBHOOK` を使う。
+
 ## 6. 比較実験で固定するもの
 
 完全タスク方式とサブタスク方式を比較する時は、少なくとも次をそろえる。

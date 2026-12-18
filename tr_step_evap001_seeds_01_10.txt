@@ -1,0 +1,19 @@
+# Small_2Gate_12Shelves, 16 agents, every-step deposition with evaporation 0.01.
+# Match the learning-curve training settings used for None and completion-only ST.
+experiment_ids=STseparated_step_evap001
+runs=10
+trainer_seeds=1,2,3,4,5,6,7,8,9,10
+prefix=wh_small2Gate_curve_
+digits=2
+number_separator=_
+
+config=warehouse_training_learning_curve.yaml
+env=App/step_evap001/ML-warehouse.exe
+results=results
+models=Assets/Models
+behavior=WarehouseRobot
+
+no_graphics=true
+force=false
+mlagents=mlagents-learn
+extra_args=--num-envs=2 --base-port=5105
