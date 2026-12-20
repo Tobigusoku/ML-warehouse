@@ -755,8 +755,8 @@ AGENTS.mdに従い `agy -p ... --output-format text` による設計レビュー
 
 | ファイル | 1行の単位 | 行数 |
 | --- | --- | ---: |
-| `trials.csv` | 1推論試行。完了搬送、無接触で完了した搬送、ロボット間・棚・壁の接触数を記録 | 1,200 |
-| `seed_summary.csv` | 1方式・1学習seed・1評価地点。各5試行の平均を記録 | 240 |
+| [trials.csv](data/learning_curve_v1/trials.csv) | 1推論試行。完了搬送、無接触で完了した搬送、ロボット間・棚・壁の接触数を記録 | 1,200 |
+| [seed_summary.csv](data/learning_curve_v1/seed_summary.csv) | 1方式・1学習seed・1評価地点。各5試行の平均を記録 | 240 |
 
 対象は `None_v4`（フェロモンなし）と `STseparated_successRoute_v3`（完了時蓄積、蒸発率0.01）。
 各10学習seed、1・2・5・10・15・20・25・30・35・40・45・50Mの12地点を評価した。
@@ -764,7 +764,7 @@ AGENTS.mdに従い `agy -p ... --output-format text` による設計レビュー
 CSVの `trainer_seed` が学習seed、`trial_seed` が推論seed。横軸には目標値の `milestone_million` を使い、
 評価したモデルの実際の学習ステップ数は `actual_step` で確認できる。
 
-CSVの保存先は研究PCの `results/learning_curve_analysis_v1_seeds_01_02_03_04_05_06_07_08_09_10/`。
+上記CSVは研究PCの `results/learning_curve_analysis_v1_seeds_01_02_03_04_05_06_07_08_09_10/` にある同名ファイルの写し。
 試行ごとの値は `results/<config>/<run_id>/checkpoint_tests/learning_curve_v1/<model>/logTest.csv` に照合できる。
 全1,200試行の搬送数・接触数と300秒での正常終了、全240モデルの集計、以下の搬送数・接触数3表を照合した。
 
