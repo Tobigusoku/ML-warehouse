@@ -237,7 +237,8 @@ def figures(curves: dict, models: dict) -> None:
     for cohort in ("all10", "median8"):
         fig, ax = plt.subplots(figsize=(81 / 25.4, 54 / 25.4))
         fig.subplots_adjust(left=.179, right=.975, bottom=.205, top=.98)
-        for config, label, (color, marker, style) in zip(CONFIGS, LABELS, STYLES):
+        labels = ("None", *LABELS[1:]) if cohort == "median8" else LABELS
+        for config, label, (color, marker, style) in zip(CONFIGS, labels, STYLES):
             rows = [curves[cohort, config, step] for step in STEPS]
             averages = np.array([row["mean_completed_tasks"] for row in rows])
             sd = np.array([row["sd_completed_tasks"] for row in rows])

@@ -6,7 +6,7 @@
 
 | 図 | ファイル | 用途 |
 | --- | --- | --- |
-| 3方式の12地点学習曲線、各8本 | [PNG](../../images/evap001_comparison/learning_curve_median8.png) ・ [SVG](../../images/evap001_comparison/learning_curve_median8.svg) | 最新の作業稿Fig. 5の差し替え候補 |
+| 3方式の12地点学習曲線、各8本 | [PNG](../../images/evap001_comparison/learning_curve_median8.png) ・ [SVG](../../images/evap001_comparison/learning_curve_median8.svg) | 作業稿のFig. 4 |
 | 3方式の12地点学習曲線、各10本 | [PNG](../../images/evap001_comparison/learning_curve_all10.png) ・ [SVG](../../images/evap001_comparison/learning_curve_all10.svg) | 選抜の影響を示す全seed集計 |
 | 50Mの個別モデルの搬送数、各10本 | [PNG](../../images/evap001_comparison/final_50m_all10.png) ・ [SVG](../../images/evap001_comparison/final_50m_all10.svg) | 学習seed間のばらつきの表示 |
 | 12地点の搬送1件あたり接触数、各8本 | [PNG](../../images/evap001_comparison/contacts_per_task_median8.png) ・ [SVG](../../images/evap001_comparison/contacts_per_task_median8.svg) | ロボット間・棚・壁の接触を表示 |

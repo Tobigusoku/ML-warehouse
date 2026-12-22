@@ -1223,7 +1223,7 @@ L 61.799528 10.029339
      </g>
     </g>
     <g id="text_17">
-     <!-- No pheromone -->
+     <!-- None -->
      <g transform="translate(67.319528 12.444339) scale(0.069 -0.069)">
       <defs>
        <path id="DejaVuSerif-4e" d="M 313 0
@@ -1249,48 +1249,11 @@ L 1953 0
 L 313 0
 z
 " transform="scale(0.015625)"/>
-       <path id="DejaVuSerif-68" d="M 263 0
-L 263 331
-L 781 331
-L 781 4531
-L 231 4531
-L 231 4863
-L 1356 4863
-L 1356 2731
-Q 1516 3069 1770 3241
-Q 2025 3413 2363 3413
-Q 2913 3413 3172 3097
-Q 3431 2781 3431 2113
-L 3431 331
-L 3944 331
-L 3944 0
-L 2356 0
-L 2356 331
-L 2853 331
-L 2853 1931
-Q 2853 2541 2704 2764
-Q 2556 2988 2175 2988
-Q 1775 2988 1565 2697
-Q 1356 2406 1356 1850
-L 1356 331
-L 1856 331
-L 1856 0
-L 263 0
-z
-" transform="scale(0.015625)"/>
       </defs>
       <use xlink:href="#DejaVuSerif-4e"/>
       <use xlink:href="#DejaVuSerif-6f" x="87.5"/>
-      <use xlink:href="#DejaVuSerif-20" x="147.705078"/>
-      <use xlink:href="#DejaVuSerif-70" x="179.492188"/>
-      <use xlink:href="#DejaVuSerif-68" x="243.505859"/>
-      <use xlink:href="#DejaVuSerif-65" x="307.910156"/>
-      <use xlink:href="#DejaVuSerif-72" x="367.089844"/>
-      <use xlink:href="#DejaVuSerif-6f" x="414.892578"/>
-      <use xlink:href="#DejaVuSerif-6d" x="475.097656"/>
-      <use xlink:href="#DejaVuSerif-6f" x="569.921875"/>
-      <use xlink:href="#DejaVuSerif-6e" x="630.126953"/>
-      <use xlink:href="#DejaVuSerif-65" x="694.53125"/>
+      <use xlink:href="#DejaVuSerif-6e" x="147.705078"/>
+      <use xlink:href="#DejaVuSerif-65" x="212.109375"/>
      </g>
     </g>
     <g id="line2d_27">
