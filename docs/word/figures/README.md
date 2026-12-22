@@ -46,11 +46,11 @@
 
 **Fig. 3 caption**　Completed tasks per 300 s across 12 training checkpoints. For each method, we retained the six of ten training seeds closest to the method-specific median at 50 million steps and used the same six at every checkpoint. Lines show means across seeds and shading indicates ±1 SD.紙幅が厳しければTable 3を省き、50Mの搬送1件あたり接触数を本文に残す。
 
-## 更新する表
+## 蓄積方式の比較表
 
 | 候補 | 状態 | 反映内容 |
 |---|---|---|
-| Table 1 蒸発率0.05 | 20モデル100試行完了、再集計待ち | 現稿の各3本を各10本に差し替え、本文の平均・標準偏差と考察も更新 |
+| [Table 2とFig. 4 蒸発率0.05](../../experiments/small_2gate_success_route_16_v1.md#table-2とfig-4の集計) | 20モデル・100試行を反映 | 平均搬送数、学習seed間のSD、搬送1件あたりの接触数を各10本で集計。Table 3の蓄積域は各3本の予備評価 |
 | [0.01の3方式比較](../../experiments/small_2gate_evap001_final_comparison_v1.md) | 12地点を集計済み | None・完了時は既存評価を使用。全10本の比較と、中央値に近い各8本の図を掲載候補とする |
 
 両比較が揃えば1表にまとめる。列は蒸発率、蓄積方式、搬送数（件/300秒、学習seed間の平均±SD）、搬送1件あたりの対エージェント・棚・壁接触数。各モデルの5試行平均を1標本とし、接触率は接触総数を搬送総数で割る。方式間では報酬頻度も異なるため、蓄積時期単独の効果とは解釈しない。
