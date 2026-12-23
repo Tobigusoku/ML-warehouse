@@ -7,13 +7,16 @@
 | 図 | ファイル | 用途 |
 | --- | --- | --- |
 | 3方式の12地点学習曲線、各8本 | [PNG](../../images/evap001_comparison/learning_curve_median8.png) ・ [SVG](../../images/evap001_comparison/learning_curve_median8.svg) | 作業稿のFig. 4 |
-| 3方式の12地点学習曲線、各10本 | [PNG](../../images/evap001_comparison/learning_curve_all10.png) ・ [SVG](../../images/evap001_comparison/learning_curve_all10.svg) | 選抜の影響を示す全seed集計 |
+| 3方式の12地点学習曲線、各10本 | [PNG](../../images/evap001_comparison/learning_curve_all10.png) ・ [SVG](../../images/evap001_comparison/learning_curve_all10.svg) | Fig. 4の全seed版 |
+| 12地点の平均搬送完了数、各10本 | [貼り付け用のWord表](all10_learning_curve_table.docx) ・ [元の集計CSV](../../experiments/data/evap001_comparison/checkpoint_summary.csv) | Table 3の全seed版。CSVでは `cohort=all10` |
 | 50Mの個別モデルの搬送数、各10本 | [PNG](../../images/evap001_comparison/final_50m_all10.png) ・ [SVG](../../images/evap001_comparison/final_50m_all10.svg) | 学習seed間のばらつきの表示 |
 | 12地点の搬送1件あたり接触数、各8本 | [PNG](../../images/evap001_comparison/contacts_per_task_median8.png) ・ [SVG](../../images/evap001_comparison/contacts_per_task_median8.svg) | ロボット間・棚・壁の接触を表示 |
 
 **Learning curve, eight seeds per method.** Completed tasks per 300 s across 12 checkpoints. For each method, the eight training seeds closest to its median score at 50 million steps were retained at all checkpoints. Lines show means across training seeds, and shading indicates ±1 standard deviation. This subset was selected after evaluation at 50 million steps.
 
 **Learning curve, all seeds.** Completed tasks per 300 s across 12 checkpoints. Lines show means across all ten training seeds per method, and shading indicates ±1 standard deviation. Each seed's value is its mean over five evaluation trials.
+
+**各10本版の図注案**　Fig. 4 各方式の全10学習シードの学習曲線．各方策は300秒の推論5試行で評価した．線は学習シード間の平均，帯は±1標準偏差を示す．
 
 **Final checkpoint.** Each small marker shows the mean number of tasks completed in five 300 s trials for one of ten training seeds. Diamonds and error bars indicate the method mean and ±1 standard deviation across seeds.
 

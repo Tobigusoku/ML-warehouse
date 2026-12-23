@@ -27,7 +27,7 @@ EXPERIMENTS = ROOT / "docs" / "experiments"
 DATA = EXPERIMENTS / "data" / "evap001_comparison"
 IMAGES = ROOT / "docs" / "images" / "evap001_comparison"
 CONFIGS = ("None_v4", "STseparated_step_evap001", "STseparated_successRoute_v3")
-LABELS = ("No pheromone", "Every-step ST", "Completion-only ST")
+LABELS = ("None", "Every-step ST", "Completion-only ST")
 SHORT_LABELS = ("None", "Every-step", "Completion-only")
 STEPS = (1, 2, 5, 10, 15, 20, 25, 30, 35, 40, 45, 50)
 SEEDS = tuple(range(1, 11))
@@ -237,8 +237,7 @@ def figures(curves: dict, models: dict) -> None:
     for cohort in ("all10", "median8"):
         fig, ax = plt.subplots(figsize=(81 / 25.4, 54 / 25.4))
         fig.subplots_adjust(left=.179, right=.975, bottom=.205, top=.98)
-        labels = ("None", *LABELS[1:]) if cohort == "median8" else LABELS
-        for config, label, (color, marker, style) in zip(CONFIGS, labels, STYLES):
+        for config, label, (color, marker, style) in zip(CONFIGS, LABELS, STYLES):
             rows = [curves[cohort, config, step] for step in STEPS]
             averages = np.array([row["mean_completed_tasks"] for row in rows])
             sd = np.array([row["sd_completed_tasks"] for row in rows])
