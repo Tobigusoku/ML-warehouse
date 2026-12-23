@@ -375,6 +375,7 @@ public class WarehouseRobotAgent : Agent
         FindTrainingManager();
 
         currentPhase = Phase.Delivering;
+        WarehouseCompletedRouteCoverage.Current?.Forget(this);
         deliveringRoute.Clear();
         returningRoute.Clear();
         ShowCargoVisual();
@@ -574,6 +575,7 @@ public class WarehouseRobotAgent : Agent
         if (!safetyStopped) CheckAndResolveStuck(moveInput);
         else stuckTimer = 0f;
 
+        WarehouseCompletedRouteCoverage.Current?.Visit(this, pheromone, pheromoneIsDelivering, transform.position);
         if (pheromone != null && pheromone.depositTiming == WarehousePheromoneDepositTiming.OnTaskCompleted &&
             pheromone.CanDepositPheromone && pheromoneShelfIndex >= 0)
             RecordSuccessfulRouteCandidate(pheromoneIsDelivering, pheromoneShelfIndex, pheromoneMovement);
@@ -850,6 +852,8 @@ public class WarehouseRobotAgent : Agent
 
         if (dist <= exitRange)
         {
+            WarehouseCompletedRouteCoverage.Current?.Complete(this, pheromone,
+                spawnEntranceIndex, lastDroppedShelfIndex, targetExitIndex);
             if (pheromone != null && pheromone.depositTiming == WarehousePheromoneDepositTiming.OnTaskCompleted)
                 pheromone.DepositCompletedRoute(deliveringRoute, returningRoute,
                     spawnEntranceIndex, lastDroppedShelfIndex, targetExitIndex);

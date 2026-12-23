@@ -569,6 +569,12 @@ ConfigとEnvironment Presetの内容ハッシュを照合する。
 3. **Playを押す前に**、次を設定する。
 
 - `Models`: テストするONNXを順番に追加する。モデル名は学習run IDと一致している必要がある。
+  `Find inference models` でConfig IDやrun名を入力して候補を絞り込み、必要なモデルにチェックを入れて
+  `Set Models` を押すと、チェックしたモデルで `Models` を置き換える。
+  続けて推論を始める場合は `Set Models and Play` を使う。
+  `Models assigned for Play` が実際の登録数で、候補のチェック数とは別に表示される。
+  初期表示は `Assets/Models/` 直下の最終モデル。候補に学習途中のモデルも表示するには
+  `Final models only` を解除する。途中checkpointの評価は学習曲線用ランナーを使う。
 - `Config Source`: 通常は `Auto From Training Record`。
 - `Test Batch Id`: テスト全体を表すID。例: `test_task_v1_s01`。
 - `Fail On Config Fingerprint Mismatch`: 正式比較ではオン。

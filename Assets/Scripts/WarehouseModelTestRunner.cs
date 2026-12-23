@@ -88,6 +88,7 @@ public class WarehouseModelTestRunner : MonoBehaviour
 
     [Tooltip("When exporting reports for None, record subtask maps without observation or pheromone reward. Uses the Config's deposition and evaporation settings.")]
     public bool recordNoneRouteMaps = true;
+    public bool recordCompletedRouteCoverage;
 
     private WarehouseTrainingManager manager;
     private WarehouseRobotAgent[] agents;
@@ -390,7 +391,7 @@ public class WarehouseModelTestRunner : MonoBehaviour
     public bool WritePheromoneReportsEnabled => ShouldWritePheromoneReports();
 
     protected bool RecordNoneRouteMapsEnabled => isTestMode && !skipResultLogging &&
-        ShouldWritePheromoneReports() && recordNoneRouteMaps && selectedConfig != null &&
+        ShouldWritePheromoneReports() && !recordCompletedRouteCoverage && recordNoneRouteMaps && selectedConfig != null &&
         selectedConfig.pheromoneMode == WarehousePheromoneMode.None;
 
     bool TryValidateModelConfig(NNModel model, out WarehouseExperimentProvenance provenance,
@@ -455,7 +456,7 @@ public class WarehouseModelTestRunner : MonoBehaviour
         bool writeResults = !skipResultLogging;
         string resultDir = writeResults ? GetResultDirectory(model.name, trainingProvenancePath) : null;
         var trialResults = new List<TrialResult>();
-        bool writePheromoneReports = writeResults && ShouldWritePheromoneReports();
+        bool writePheromoneReports = writeResults && ShouldWritePheromoneReports() && !recordCompletedRouteCoverage;
         string pheromoneTrialsDirectory = null;
         if (writeResults)
         {
@@ -484,6 +485,8 @@ public class WarehouseModelTestRunner : MonoBehaviour
                 UnityEngine.Random.InitState(trialSeed);
 
             manager.ResetForEvaluationTrial(reseedEachTrial ? (int?)trialSeed : null);
+            using var routeCoverage = writeResults && recordCompletedRouteCoverage
+                ? new WarehouseCompletedRouteCoverage(phero) : null;
 
             float wallStart = Time.realtimeSinceStartup;
             int simulationSteps = 0;
@@ -551,6 +554,7 @@ public class WarehouseModelTestRunner : MonoBehaviour
 
             if (writeResults)
             {
+                routeCoverage?.Save(Path.Combine(resultDir, $"route_coverage_trial_{trialNumber:D2}.csv"), completed);
                 // Rewrite after each trial so an interrupted batch still retains completed trials.
                 File.WriteAllText(Path.Combine(resultDir, "logTest.csv"), BuildTrialCsv(trialResults), Encoding.UTF8);
                 File.WriteAllText(Path.Combine(resultDir, "logTest_summary.csv"), BuildSummaryCsv(trialResults), Encoding.UTF8);
@@ -567,6 +571,7 @@ public class WarehouseModelTestRunner : MonoBehaviour
                       $"(wall={result.wallCollisions}, shelf={result.shelfCollisions}, " +
                       $"agent={result.agentCollisions}), " +
                       $"simulated={result.simulationSeconds:F2}s, stop={result.stopReason}");
+            routeCoverage?.Dispose();
             yield return new WaitForSecondsRealtime(0.1f);
         }
 

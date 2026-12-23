@@ -364,6 +364,12 @@ public class WarehousePheromone : MonoBehaviour
         return ci < 0 ? -1 : ci * gridD + cj;
     }
 
+    internal (int Width, int Depth) GetRouteGridSize()
+    {
+        EnsureInitialized();
+        return (gridW, gridD);
+    }
+
     // ==========================================
     //  蒸発 (FixedUpdate)
     // ==========================================
